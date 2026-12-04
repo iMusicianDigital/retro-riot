@@ -1213,6 +1213,41 @@ function sfx(kind){
     if(kind==="tada"){const o2=AC.createOscillator(),g2=AC.createGain();o2.type="square";o2.frequency.setValueAtTime(523,t+.12);o2.frequency.exponentialRampToValueAtTime(1046,t+.4);g2.gain.setValueAtTime(.08,t+.12);g2.gain.exponentialRampToValueAtTime(.0001,t+.45);o2.connect(g2);g2.connect(AC.destination);o2.start(t+.12);o2.stop(t+.5);}
   }catch(e){}
 }
+
+/* --- v50: extravagant cuckoo-clock alarm (synthesized) --- */
+let cuckooMaster=null;
+function stopCuckoo(){try{if(cuckooMaster){const m=cuckooMaster;cuckooMaster=null;m.gain.cancelScheduledValues(AC.currentTime);m.gain.setTargetAtTime(0,AC.currentTime,.04);setTimeout(()=>{try{m.disconnect()}catch(e){}},400);}}catch(e){}}
+function cuckooAlarm(){
+  if(!soundOn)return 0;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==="suspended")AC.resume();
+    stopCuckoo();
+    const M=AC.createGain();M.gain.value=1;M.connect(AC.destination);cuckooMaster=M;
+    const T0=AC.currentTime+.05;
+    const tone=(f0,f1,t,d,type,vol)=>{const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0,T0+t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,T0+t+d*.9);
+      g.gain.setValueAtTime(.0001,T0+t);g.gain.exponentialRampToValueAtTime(vol,T0+t+.02);g.gain.exponentialRampToValueAtTime(.0001,T0+t+d);o.connect(g);g.connect(M);o.start(T0+t);o.stop(T0+t+d+.05);};
+    const click=(t)=>{const n=AC.sampleRate*.04|0,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+      const src=AC.createBufferSource(),g=AC.createGain();src.buffer=b;g.gain.value=.25;src.connect(g);g.connect(M);src.start(T0+t);};
+    // cuckoo: "cuc" (G5->E5 glide) then "koo" (lower, longer), 6 times, getting a bit higher each round
+    let t=0;const calls=6;
+    for(let i=0;i<calls;i++){
+      const k=1+i*0.02;click(t);
+      tone(830*k,800*k,t,.2,"sine",.32);tone(1660*k,1600*k,t,.2,"sine",.06);
+      tone(660*k,640*k,t+.28,.42,"sine",.32);tone(1320*k,1280*k,t+.28,.42,"sine",.06);
+      t+=1.05;
+    }
+    // little bell chimes in the gaps (ding-dong-ding)
+    [[0.55,1568],[1.6,1318],[2.65,1568],[3.7,1318],[4.75,1568],[5.8,2093]].forEach(([tt,f])=>{tone(f,f,tt,.9,"triangle",.09);tone(f*2.76,f*2.76,tt,.5,"sine",.03);});
+    // fanfare finale: rising arpeggio with a sparkle on top
+    const fan=[523,659,784,1047,1319,1568,2093];
+    fan.forEach((f,i)=>{tone(f,f,t+.05+i*.11,.5,"square",.07);tone(f*2,f*2,t+.05+i*.11,.4,"triangle",.05);});
+    tone(1047,1047,t+.95,1.3,"square",.08);tone(1319,1319,t+.95,1.3,"square",.07);tone(1568,1568,t+.95,1.3,"square",.07);tone(2093,2093,t+.95,1.3,"triangle",.08);
+    for(let i=0;i<10;i++)tone(2400+i*180,2400+i*180,t+1.0+i*.07,.2,"sine",.04);
+    return t+2.4;
+  }catch(e){return 0;}
+}
+window.cuckooAlarm=cuckooAlarm;window.stopCuckoo=stopCuckoo;
 const SPK_ON='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>',SPK_OFF='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><line x1="15" y1="9" x2="21" y2="15"/><line x1="21" y1="9" x2="15" y2="15"/></svg>';
 $("soundBtn").innerHTML=soundOn?SPK_ON:SPK_OFF;
 $("soundBtn").onclick=()=>{soundOn=!soundOn;localStorage.setItem("rr_sound",soundOn?"on":"off");$("soundBtn").innerHTML=soundOn?SPK_ON:SPK_OFF;if(window.musicSync)musicSync();};
@@ -1327,10 +1362,10 @@ function showTimeUp(){
 function addExtraMinute(){
   if(!needFac())return;
   S.timer={mode:"running",durationMs:S.timer.durationMs,remainingMs:60000,endsAt:Date.now()+60000};
-  send("timer_set",{timer:S.timer});$("timeUpModal").classList.remove("show");tickTimer();sfx("blip");
+  send("timer_set",{timer:S.timer});$("timeUpModal").classList.remove("show");stopCuckoo();tickTimer();sfx("blip");
 }
 $("timeUpPlus").onclick=addExtraMinute;
-$("timeUpClose").onclick=()=>$("timeUpModal").classList.remove("show");
+$("timeUpClose").onclick=()=>{$("timeUpModal").classList.remove("show");stopCuckoo();};
 function tickTimer(){
   if(timerInt){clearInterval(timerInt);timerInt=null;}
   const draw=()=>{
@@ -1339,11 +1374,11 @@ function tickTimer(){
     $("timerMin").value=Math.round(S.timer.durationMs/60000)||5;
     $("timerDisplay").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
     $("timerDisplay").classList.toggle("done",S.timer.mode==="running"&&ms===0);
-    if(S.timer.mode==="running"&&ms>0&&$("timeUpModal").classList.contains("show"))$("timeUpModal").classList.remove("show");
+    if(S.timer.mode==="running"&&ms>0&&$("timeUpModal").classList.contains("show")){$("timeUpModal").classList.remove("show");stopCuckoo();}
     $("timerStartBtn").textContent=S.timer.mode==="running"?"Pause":(S.timer.mode==="paused"?"Resume":"Start");
     if(S.timer.mode==="running"&&ms===0){
       const endedAt=S.timer.endsAt;
-      S.timer.mode="paused";S.timer.remainingMs=0;beep();
+      S.timer.mode="paused";S.timer.remainingMs=0;if(soundOn&&!cuckooAlarm())beep();
       if(timerInt){clearInterval(timerInt);timerInt=null;}
       if(window.musicSync)musicSync();
       if(Date.now()-endedAt<30000&&window.__lastUpShown!==endedAt){window.__lastUpShown=endedAt;showTimeUp();}
