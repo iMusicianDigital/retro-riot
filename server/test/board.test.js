@@ -193,10 +193,11 @@ describe("with the approved limits", { concurrency: true }, () => {
   });
 
   it("the status shows only two totals", async () => {
+    const before = await status(url);
     await client(newBoard(), newKey()).join({ create: init() });
     const s = await status(url);
     assert.deepEqual(Object.keys(s).sort(), ["boards", "reserved"]);
-    assert.ok(s.boards >= 1 && s.reserved >= s.boards * 1_000_000);
+    assert.ok(s.boards > before.boards && s.reserved >= before.reserved + 1_000_000, "a new board counts, with its first MB");
   });
 
   it("4. nothing a client sent holds readable card text or the key", { timeout: 60_000 }, async () => {
