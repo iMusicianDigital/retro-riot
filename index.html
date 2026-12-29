@@ -934,9 +934,9 @@ const colorFor = id=>{let h=0;for(const ch of id)h=(h*31+ch.charCodeAt(0))>>>0;r
 const initials = n=>n.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
 window.__DBG = {S, people};
 const nid=p=>p+[...crypto.getRandomValues(new Uint8Array(12))].map(n=>(n%36).toString(36)).join("");
-/* the index of the column a card or action is shown in. If its column is gone, that is the first one. */
 /* cards with the same ord are sorted by id, so that everyone sees one order */
 const byOrd=(a,b)=>a.ord-b.ord||(a.id<b.id?-1:1);
+/* the index of the column a card or action is shown in. If its column is gone, that is the first one. */
 const colOf=c=>Math.max(0,S.cols.findIndex(k=>k.id===c.col));
 
 /* ---------------- room key + e2e encryption ---------------- */
@@ -1072,7 +1072,7 @@ function pump(){
 function refusedOp(id,why){
   const e=outbox[0];if(!e||e.id!==id)return;
   if(why==="slow_down"){
-    e.sent=false;e.n=(e.n||0)+1;e.t0=e.t0||performance.now();
+    e.sent=false;e.n=(e.n||0)+1;e.t0=e.t0||performance.now();setNet();
     /* a picture must not hold up small changes for the rest of the day */
     if(e.blob.length<=16384||performance.now()-e.t0<60000){holdT=setTimeout(()=>{holdT=null;pump();},Math.min(30000,1000*2**(e.n-1)));return;}
   }
@@ -1217,7 +1217,7 @@ function nearlyFull(n){if(n>=80&&!fullSaid){fullSaid=true;setTimeout(()=>toast("
 const waiting=()=>outbox.length===1?"1 change is":outbox.length+" changes are";
 function setNet(){
   const n=outbox.length;$("netDot").className=isOnline?"on":"";
-  $("netTxt").textContent=isOnline?(n?"saving":"saved"):(netSay||"offline")+(n?`, ${n} not saved yet`:"");
+  $("netTxt").textContent=(isOnline?(n?"saving":"saved"):netSay||"offline")+(n&&(!isOnline||outbox[0].n)?`, ${n} not saved yet`:""); /* .n: the server put it off */
   clearTimeout(liveT);if(isOnline&&n)liveT=setTimeout(()=>paintLive(),400);else paintLive();
 }
 /* some changes replace what others may be changing: they need a connection and nothing of mine still waiting */
