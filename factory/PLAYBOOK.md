@@ -112,6 +112,21 @@ Never check your own build.
 
 **The way back.** Fastest: the owner presses **Revert** on the merged pull request on GitHub and merges the new one. It publishes the earlier version in a few minutes, and people reload the page. A bot opens an issue for the revert, gets the owner's yes, and takes the revert commit through the gate, the check and `ship.sh` like any change. Never force-push `main`.
 
+### The server, once there is one
+
+Nothing is deployed today. The planned server is a Cloudflare Worker with a Durable Object that holds the boards, with its code in `server/`. Free plan only: it allows only SQLite-backed Durable Objects, and calls can fail once a daily limit is reached. No secrets in the repo: they go in with `wrangler secret put`, typed by a person.
+
+1. **Test first.** Deploy to a separate Worker with its own boards: `npx wrangler deploy --env test`. Try it with two browsers. Never point the test at live boards.
+2. **Then live**, only from a clean checkout of `origin/main`, after the pull request passed its check and was merged: `npx wrangler deploy --env=""`. Merging does not deploy the server.
+3. The live server must work with the page that is public now. If a change needs both, deploy the server first and merge the page afterwards.
+4. **Going back:** `npx wrangler rollback <version-id> --env=""` (find the id with `npx wrangler versions list --env=""`). It puts an earlier version of the code and its settings live for all visitors, among the 100 most recent versions that still exist.
+
+A rollback **does not** restore stored data: boards stay as the newer code left them, so the older code must still be able to read them. Cloudflare also **refuses** a rollback past a change to the Durable Object classes (creating, deleting, renaming or transferring one, through `exports` or `migrations`). After such a change, the only way back is a new deploy that fixes it. So deploy a class change on its own, with nothing else in it, and take it to the Architect first.
+
+**Never delete a Durable Object class**, in `exports` or `migrations`. That erases every board for good, and no rollback brings them back.
+
+Sources: Cloudflare docs on [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [class changes](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/), [free plan limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
 ## Medic · `medic`
 
 Finds why something is stuck, does the smallest thing that frees it, and says so in the issue. For a conflict: merge `origin/main` into the branch, run `gate.sh`, then `stage.sh pr <pr> check`. Never edits workflow files, never sets `design:ok`, never merges around `ship.sh`.

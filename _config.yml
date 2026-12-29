@@ -5,4 +5,5 @@ exclude:
   - AGENTS.md
   - docs
   - factory
+  - server
   - tools
