@@ -1,4 +1,5 @@
-// Deploys the test Worker, runs the checks against it, and rehearses going back. About 7 minutes.
+// Deploys the test Worker, tries tiny limits on newer versions, goes back to the first version and tests that one.
+// About 7 minutes.
 //   npm run test:deployed
 // The operator commands and the stored files can only be tested locally (npm test).
 import assert from "node:assert/strict";
@@ -17,7 +18,6 @@ function run(url, ...files) {
 console.log("Deploying to test...");
 const { url, version } = await deploy();
 console.log(`Version ${version}`);
-await run(url, "board", "keepalive");
 
 const board = newBoard(), key = newKey();
 const a = await new Client(url, board, key).join({ create: init() });
@@ -42,4 +42,6 @@ assert.equal(back.welcome.boardRun, during.welcome.boardRun);
 assert.equal(await back.save({ t: "card_add", text: "after" }), 4);
 await back.close();
 console.log(`ok: rolled back to ${version}, and a board changed by the newer version is whole`);
-process.exitCode = 0;
+
+await run(url, "board", "keepalive"); // with the approved limits, on the version that went back
+console.log("ok: everything passed on the test deployment");

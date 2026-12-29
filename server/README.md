@@ -7,7 +7,7 @@ A Cloudflare Worker with one Durable Object per board (`Board`) and one that cou
 | Command (in `server/`, after `npm install`) | Does |
 |---|---|
 | `npm test` | All tests on local servers, about 3 minutes |
-| `npm run test:deployed` | Deploys the **test** Worker, tests it with the approved and with tiny limits, then rolls it back to the first version. About 7 minutes. Not twice at once, and at most twice an hour: new boards are limited per address |
+| `npm run test:deployed` | Deploys the **test** Worker, tries tiny limits on newer versions, rolls back to the first version and tests that with the approved limits. About 7 minutes. Never two at once |
 | `node operator.mjs` | Lists the operator commands. It asks for the secret |
 | `node test/allowance.js` | Measures the daily message allowance. Read its warning first |
 

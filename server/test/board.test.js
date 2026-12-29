@@ -182,21 +182,6 @@ describe("with the approved limits", { concurrency: true }, () => {
     assert.ok(passed >= 30 && passed <= ceiling && passed < 200, `${passed} live messages passed, at most ${ceiling} allowed`);
   });
 
-  it("a nearly full board opens completely", async () => {
-    const board = newBoard(), key = newKey();
-    const a = await client(board, key).join({ create: init() });
-    const digest = c => createHash("sha256").update(Buffer.concat(c.ops.map(m => m.blobs[0]))).digest("hex");
-    const answers = await Promise.all(Array.from({ length: 40 }, () => a.answer(a.opOfSize(250_000))));
-    const saved = answers.filter(Number.isInteger).length;
-    assert.ok(saved >= 36 && saved < 40, `${saved} changes of 250 KB`);
-    assert.ok(answers.slice(saved).every(x => x === "board_full"));
-    assert.equal(typeof (await a.answer(a.opOfSize(100))), "number", "a small one still fits");
-    const b = await client(board, key).join();
-    assert.equal(b.ops.length, saved + 2);
-    assert.equal(digest(b), digest(a));
-    assert.ok(b.welcome.full >= 90 && b.welcome.full <= 100);
-  });
-
   it("6. without the operator secret on the server every operator command is refused", async () => {
     const calls = [["GET", "boards"], ["GET", "board?id=x"], ["PUT", "board?id=x"], ["DELETE", "board?id=x"], ["POST", "board/freeze?id=x"], ["POST", "board/unfreeze?id=x"]];
     for (const [method, path] of calls)
@@ -224,4 +209,20 @@ describe("with the approved limits", { concurrency: true }, () => {
       assert.equal(sent.indexOf(secret), -1, `sent: ${secret}`);
     assert.notEqual(sent.indexOf(tokenOf(key)), -1, "the search itself works");
   });
+});
+
+// On its own: over the internet it would take the line from the others.
+it("a nearly full board opens completely", async () => {
+  const board = newBoard(), key = newKey(), slowLine = { patience: 100_000 }; // 10 MB each way
+  const a = await client(board, key, slowLine).join({ create: init() });
+  const digest = c => createHash("sha256").update(Buffer.concat(c.ops.map(m => m.blobs[0]))).digest("hex");
+  const answers = await Promise.all(Array.from({ length: 40 }, () => a.answer(a.opOfSize(250_000))));
+  const saved = answers.filter(Number.isInteger).length;
+  assert.ok(saved >= 36 && saved < 40, `${saved} changes of 250 KB`);
+  assert.ok(answers.slice(saved).every(x => x === "board_full"));
+  assert.equal(typeof (await a.answer(a.opOfSize(100))), "number", "a small one still fits");
+  const b = await client(board, key, slowLine).join();
+  assert.equal(b.ops.length, saved + 2);
+  assert.equal(digest(b), digest(a));
+  assert.ok(b.welcome.full >= 90 && b.welcome.full <= 100);
 });

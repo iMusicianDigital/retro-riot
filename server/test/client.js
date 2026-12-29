@@ -27,12 +27,11 @@ export function open(key, board, type, blob, opId) {
 }
 
 export const sentBytes = []; // every byte any client sent, to check what the server can see
-const waitLimit = 20_000;
 
 export class Client {
   // `raw` replaces parts of the hello, for links that are wrong on purpose.
-  constructor(url, board, key, { origin = ORIGIN, keepalive = true, who = "Ada" } = {}) {
-    Object.assign(this, { url, board, key, who, log: [], ops: [], waiting: new Set(), closed: null });
+  constructor(url, board, key, { origin = ORIGIN, keepalive = true, who = "Ada", patience = 20_000 } = {}) {
+    Object.assign(this, { url, board, key, who, patience, log: [], ops: [], waiting: new Set(), closed: null });
     this.ws = new WebSocket(`${url.replace(/^http/, "ws")}/v1/board/${encodeURIComponent(board)}`, { headers: { origin } });
     this.ws.binaryType = "arraybuffer";
     this.opened = new Promise((done, fail) => {
@@ -53,7 +52,7 @@ export class Client {
     for (const check of [...this.waiting]) check();
   }
   // The first thing `find` returns that is not empty.
-  until(find, what = find.toString(), limit = waitLimit) {
+  until(find, what = find.toString(), limit = this.patience) {
     return new Promise((done, fail) => {
       const check = () => {
         const found = find();
