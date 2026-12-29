@@ -83,13 +83,14 @@ export async function deploy(vars) {
 }
 export const APPROVED_ME_BYTES = 8 * 1024;
 
-// Waits until the limit for names is exactly `mark` bytes, ten times in a row, then lets older objects be replaced.
+// Waits until the limit for names is exactly `mark` bytes on eight new boards at once, twice in a row,
+// then lets objects that are still awake be replaced.
 export async function settled(mark, url) {
-  for (let good = 0, tries = 0; good < 10; tries++) {
-    if (tries > 200) throw new Error("the new version does not answer");
-    const seen = await Promise.all([mark, mark + 1].map(size => probe(url, size)));
-    good = seen[0] === "not_found" && seen[1] === "too_large" ? good + 1 : 0;
-    await sleep(300);
+  for (let good = 0, tries = 0; good < 2; tries++) {
+    if (tries > 60) throw new Error("the new version does not answer");
+    const seen = await Promise.all(Array.from({ length: 8 }, () => Promise.all([probe(url, mark), probe(url, mark + 1)])));
+    good = seen.every(([fits, over]) => fits === "not_found" && over === "too_large") ? good + 1 : 0;
+    await sleep(1000);
   }
   await sleep(5000);
 }
