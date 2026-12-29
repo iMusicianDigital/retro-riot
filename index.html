@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
     
     
 <meta charset="UTF-8">
@@ -244,7 +245,9 @@ body.dragActive,body.dragActive *{user-select:none!important;-webkit-user-select
 .stackN:hover{background:var(--pink);color:#fff}
 .stack.expanded .more{display:none}
 .sticky .meta{flex-wrap:wrap}
-.tagBtn,.imgBtn,.voteMinus{border:2px solid transparent;background:none;font-size:12px;padding:0 3px;border-radius:6px;cursor:pointer}
+#trayInWrap{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}#trayAddBtn{width:100%}
+.hidTxt{filter:blur(6px);user-select:none;opacity:.8}.hidBadge{font-size:11px;font-weight:800;background:var(--yel);border:2px solid var(--ink);border-radius:999px;padding:0 7px;margin-right:4px}
+.hidBtn,.tagBtn,.imgBtn,.voteMinus{border:2px solid transparent;background:none;font-size:12px;padding:0 3px;border-radius:6px;cursor:pointer}
 .tagBtn:hover,.imgBtn:hover,.voteMinus:hover{border-color:var(--ink);background:var(--yel)}
 .voteMinus{font-weight:800;margin-left:auto;font-size:14px}.voteMinus+.voteBtn{margin-left:0}
 .cardTools{position:absolute;right:4px;top:-3px;display:flex;gap:2px;opacity:0;transition:opacity .12s;z-index:6;background:#fffdf6;border:2px solid var(--ink);border-radius:8px;padding:0 2px}.sticky:hover .cardTools{opacity:1}@media(hover:none){.cardTools{opacity:1}}
@@ -256,7 +259,7 @@ body.dragActive,body.dragActive *{user-select:none!important;-webkit-user-select
 #topicBar span{display:inline-block;background:var(--yel);border:3px solid var(--ink);border-radius:999px;padding:4px 16px;font-weight:800;box-shadow:3px 3px 0 var(--ink);font-size:14px}
 body.locked #lockBanner{display:block}
 #lockBanner{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:60;background:var(--ink);color:#fff;border-radius:999px;padding:6px 16px;font-weight:800;font-size:13px}
-body.locked .toAction,body.locked .voteBtn,body.locked .voteMinus,body.locked .delBtn,body.locked .toBoardBtn,body.locked .tagBtn,body.locked .imgBtn{opacity:.4;pointer-events:none}
+body.locked .toAction,body.locked .voteBtn,body.locked .voteMinus,body.locked .delBtn,body.locked .toBoardBtn,body.locked .tagBtn,body.locked .hidBtn,body.locked .imgBtn{opacity:.4;pointer-events:none}
 #tplModal .colIn{flex:1;display:flex;flex-direction:column;gap:4px}#tplModal .colIn input{width:100%;box-sizing:border-box}
 #tplModal .colMv{display:flex;flex-direction:column;gap:2px;justify-content:center}#tplModal .colMv .btn{padding:0 8px;line-height:1.2}
 #cfgModal .modal{text-align:left;max-width:520px}
@@ -582,7 +585,7 @@ header>.btn.iconBig svg{width:24px;height:24px}
     <div id="trayGrip" title="Drag to resize your pile"></div>
     <span id="trayLabel">🤫 Your private pile — write here, drag up to share</span>
     <div id="trayRow">
-      <textarea id="trayInput" placeholder="Spill it privately… (Enter)" maxlength="300"></textarea>
+      <div id="trayInWrap"><textarea id="trayInput" placeholder="Type your thought, press Enter ⏎ to add it…" maxlength="300"></textarea><button class="btn small" id="trayAddBtn" title="Same as pressing Enter">➕ Add card (Enter ⏎)</button></div>
       <div id="trayCards"></div>
     </div>
   </div>
@@ -919,7 +922,7 @@ function connect(){
   });
 }
 function setNet(on,txt){isOnline=on;$("netDot").className=on?"on":"";$("netTxt").textContent=txt;}
-const QOS0=new Set(["ping","cursor","game_paddle","clk_req","clk_res"]);
+const QOS0=new Set(["cursor","game_paddle","clk_req","clk_res"]);
 function sendRetried(kind,payload){send(kind,payload);setTimeout(()=>send(kind,payload),1000);setTimeout(()=>send(kind,payload),2500);}
 function send(kind,payload){ if(!client||!isOnline||!roomKey)return; const qos=QOS0.has(kind)?0:1; encQ=encQ.then(()=>encMsg({kind,from:uid,ts:Date.now(),...payload})).then(s=>{if(client&&isOnline)client.publish(topic,s,{qos});}).catch(()=>{}); }
 
@@ -934,12 +937,22 @@ function onMsg(m){
     case "state": {
       const theirTs = m.state&&m.state.initTs||Infinity;
       if(!gotState||theirTs<myInitTs){ gotState=true; applyState(m.state); renderAll(); }
+      else if(m.state&&theirTs===myInitTs){let add=false;for(const id of Object.keys(m.state.cards||{}))if(!S.cards[id]){S.cards[id]=m.state.cards[id];add=true;}for(const id of Object.keys(m.state.actions||{}))if(!S.actions[id]){S.actions[id]=m.state.actions[id];add=true;}if(add)renderAll();}
       break; }
     case "card_add": S.cards[m.card.id]=m.card; renderBoard(); renderTray(); sfx("pop"); break;
     case "card_del": delete S.cards[m.id]; delete S.doodles.cards[m.id]; renderBoard(); renderTray(); break;
     case "vote": {
       const cc=S.cards[m.id];
       if(cc){const n=m.n!=null?m.n:(m.on?1:0); if(n>0)cc.votes[m.voter]=n; else delete cc.votes[m.voter]; renderBoard();}
+      break; }
+    case "recon": {
+      let dirty=false;
+      const vs=m.vs||{};
+      for(const id of Object.keys(vs)){const cc=S.cards[id];if(cc&&vN(cc.votes[m.from])!==vs[id]){cc.votes[m.from]=vs[id];dirty=true;}}
+      for(const c of Object.values(S.cards)){if(c.votes&&c.votes[m.from]!=null&&!vs[c.id]){delete c.votes[m.from];dirty=true;}}
+      if(dirty)renderBoard();
+      let h=0;const ids=Object.keys(S.cards).sort();for(const id of ids)for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;
+      if((m.cn!==ids.length||m.ch!==h)&&Date.now()-lastSyncReq>9000){lastSyncReq=Date.now();setTimeout(()=>send("sync_req"),200+Math.random()*800);}
       break; }
     case "cfg_set": if(((m.cfg||{}).v||0)>=(S.cfg.v||0)){S.cfg={...CFG0,...(m.cfg||{})}; onCfg();} break;
     case "ready_ask": readyRun={id:m.id,asker:m.from,yes:new Set(),me:false}; renderReady(); sfx("blip"); break;
@@ -978,7 +991,7 @@ function onMsg(m){
     case "lights_off": if(lightsOffLocal)lightsOffLocal(); break;
     case "game_invite": onGameInvite(m); break;
     case "game_accept": if(m.to===uid){startGame(m.game,m.from,"p1");toast("🎮 Game on!");} break;
-    case "game_decline": if(m.to===uid)toast(m.busy?`${people[m.from]?.name||"?"} is in another game`:`${people[m.from]?.name||"?"} declined the game`); break;
+    case "game_decline": if(m.to===uid){setGInvite(null);if(!G)toast(m.busy?`${people[m.from]?.name||"?"} is in another game`:`${people[m.from]?.name||"?"} declined the game`);} break;
     case "game_paddle": if(G&&m.from===G.opp)G.oy=m.y; break;
     case "game_score": if(G&&G.game==="pong"&&m.from===G.opp){G.score=m.s.slice();renderScore();} break;
     case "game_ttt": if(G&&G.ttt&&m.from===G.opp){if(!G.ttt.b[m.i]){G.ttt.b[m.i]=G.ttt.me==="X"?"O":"X";G.n++;}G.ttt.turn=G.ttt.me;tttCheck();renderTtt();} break;
@@ -988,6 +1001,9 @@ function onMsg(m){
     case "sketch_start": {
       if(SK&&m.r&&SK.r===m.r)break;
       if(m.r&&m.r===skDeadR)break;
+      if(SK&&SK.drawer&&SK.r&&m.drawer&&m.from===m.drawer&&!SK.silent&&!skLeft&&SK.drawer!==m.drawer){
+        if(String(SK.drawer)<String(m.drawer)){send("sketch_start",{drawer:SK.drawer,hops:0,r:SK.r});break;}
+      }
       const wasOut=skLeft||(SK&&SK.silent);
       skNewRound(m.drawer,m.r);
       if(m.drawer===uid){
@@ -1046,9 +1062,16 @@ function toast(txt){const w=$("warn");w.textContent=txt;w.style.display="block";
 
 setInterval(()=>{
   const now=Date.now();let changed=false;
-  for(const id of Object.keys(people)) if(id!==uid&&now-people[id].lastSeen>20000){delete people[id];changed=true;}
+  for(const id of Object.keys(people)) if(id!==uid&&now-people[id].lastSeen>35000){delete people[id];changed=true;}
   if(changed){renderPeople();renderActions();}
 },5000);
+let lastSyncReq=0;
+setInterval(()=>{
+  if(!isOnline||!gotState)return;
+  const vs={};for(const c of Object.values(S.cards)){const n=vN(c.votes&&c.votes[uid]);if(n>0)vs[c.id]=n;}
+  const ids=Object.keys(S.cards).sort();let h=0;for(const id of ids)for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;
+  send("recon",{vs,cn:ids.length,ch:h});
+},9000);
 
 /* ---------------- custom templates ---------------- */
 function curTpl(){return S.custom||TEMPLATES[S.tpl];}
@@ -1184,11 +1207,12 @@ const cardFile=document.createElement("input");cardFile.type="file";cardFile.acc
 let cardFileFor=null;
 cardFile.onchange=async()=>{const f=cardFile.files[0];cardFile.value="";if(!f||!cardFileFor)return;try{patchCard(cardFileFor,{img:await shrinkImg(f)});sfx("pop");}catch(e){toast("Couldn't use that picture.");}};
 document.addEventListener("click",e=>{
-  const t=e.target.closest&&e.target.closest(".tagBtn,.imgBtn,.voteMinus");if(!t)return;
+  const t=e.target.closest&&e.target.closest(".hidBtn,.tagBtn,.imgBtn,.voteMinus");if(!t)return;
   const id=t.dataset.id,c=S.cards[id];if(!c)return;
   if(locked()){toast("🔒 The retro is read-only right now.");return;}
   if(t.classList.contains("voteMinus")){removeVote(id);return;}
   if(c.author!==uid)return;
+  if(t.classList.contains("hidBtn")){patchCard(id,{hid:!c.hid});sfx("blip");return;}
   if(t.classList.contains("tagBtn")){patchCard(id,{tag:((c.tag||0)+1)%6});sfx("blip");return;}
   if(c.img){patchCard(id,{img:null});return;}
   cardFileFor=id;cardFile.click();
@@ -1300,6 +1324,7 @@ function addCard(){
   S.cards[card.id]=card; ta.value="";
   send("card_add",{card}); renderBoard(); renderTray();
 }
+$("trayAddBtn").onclick=()=>{addCard();$("trayInput").focus();};
 $("trayInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();addCard();}});
 function shareCard(id,col){
   if(locked()){toast("🔒 The retro is read-only right now.");return;}
@@ -1320,7 +1345,7 @@ const secretHidden=()=>!!S.cfg.secret&&!S.cfg.revealed;
 const shownVotes=c=>secretHidden()?vN((c.votes||{})[uid]):vc(c);
 function myVoteCount(){let n=0;for(const c of Object.values(S.cards))n+=vN(c.votes[uid]);return n;}
 function myColVotes(col){let n=0;for(const c of Object.values(S.cards))if((c.col||0)===col)n+=vN(c.votes[uid]);return n;}
-function setMyVote(id,n){const c=S.cards[id];if(!c)return;if(n>0)c.votes[uid]=n;else delete c.votes[uid];send("vote",{id,voter:uid,n});renderBoard();}
+function setMyVote(id,n){const c=S.cards[id];if(!c)return;if(n>0)c.votes[uid]=n;else delete c.votes[uid];sendRetried("vote",{id,voter:uid,n});renderBoard();}
 function toggleVote(id){
   const c=S.cards[id]; if(!c)return;
   if(locked()){toast("🔒 The retro is read-only right now.");return;}
@@ -1740,10 +1765,10 @@ $("wheelRemoveBtn").onclick=()=>{
   toast(`${people[lastPick]?.name||"?"} is out of the hat 🎩`);sfx("blip");
 };
 function hideWinner(){const w=$("wheelWinner");if(w)w.classList.remove("show");}
-function showWinner(id,color,remove){
+function showWinner(id,color,remove,nm){
   const w=$("wheelWinner");
   w.style.background=color;w.style.color=lumOf(color)>0.55?"#221d1a":"#fff";
-  $("wheelWinnerName").textContent=people[id]?.name||"?";
+  $("wheelWinnerName").textContent=people[id]?.name||nm||"?";
   $("wheelWinnerSub").textContent=remove?"🎤 has the mic! (taken off the wheel)":"🎤 has the mic!";
   w.classList.add("show");
 }
@@ -1762,7 +1787,7 @@ $("spinBtn").onclick=()=>{
   const pick=cand[Math.floor(Math.random()*cand.length)];
   const dur=WHEEL_DUR[wheelCfg.dur]||WHEEL_DUR.normal;
   const m={id:"sp"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),from:uid,pick,ids,dur,theme:wheelCfg.theme,tick:1,
-    jit:(Math.random()-.5)*.7,startAt:Date.now()+1500,fresh,auto:!!wheelCfg.auto};
+    jit:(Math.random()-.5)*.7,startAt:Date.now()+1500,fresh,auto:!!wheelCfg.auto,names:Object.fromEntries(Object.keys(people).map(i=>[i,people[i].name]))};
   send("spin",{spin:m,fresh});
   runSpin(m,m.startAt);
 };
@@ -1783,7 +1808,7 @@ function showSpin(m,fromUid){
 function runSpin(m,startLocal){
   $("wheelModal").classList.add("show");hideWinner();hideWheelRemove();
   if(m.theme&&WHEEL_THEMES[m.theme]){wheelCfg.theme=m.theme;$("wheelTheme").value=m.theme;}
-  const ids=(m.ids&&m.ids.length?m.ids:Object.keys(people)),segs=ids.map(id=>({id,name:people[id]?.name||"?"}));
+  const ids=(m.ids&&m.ids.length?m.ids:Object.keys(people)),nmOf=id=>people[id]?.name||(m.names&&m.names[id])||"?",segs=ids.map(id=>({id,name:nmOf(id)}));
   const idx=Math.max(0,ids.indexOf(m.pick)),step=2*Math.PI/Math.max(1,segs.length);
   const spins=5+Math.round(m.dur/1500);
   const target=-(idx*step+step/2+m.jit*step)+Math.PI*2*spins;
@@ -1808,8 +1833,8 @@ function runSpin(m,startLocal){
     const mine=m.from===uid,removeNow=!!m.auto&&mine;
     if(removeNow&&!S.order.includes(m.pick)){S.order=[...S.order,m.pick];send("wheel_remove",{id:m.pick,order:S.order});}
     renderOrder();
-    $("wheelResult").innerHTML=`<span class="pos">🎤 ${esc(people[m.pick]?.name||"?")} has the mic!</span>`;
-    showWinner(m.pick,sliceColor(idx,wheelCfg.theme),!!m.auto);
+    $("wheelResult").innerHTML=`<span class="pos">🎤 ${esc(nmOf(m.pick))} has the mic!</span>`;
+    showWinner(m.pick,sliceColor(idx,wheelCfg.theme),!!m.auto,nmOf(m.pick));
     if(!m.auto)showWheelRemove();
     renderWheelChips();
     fireConfetti();
@@ -2162,9 +2187,10 @@ function applyDrop(id,drop){
 /* ---------------- v5: private tray ---------------- */
 function renderTray(){if(editLock){editPending=true;return;}
   const mine=Object.values(S.cards).filter(c=>!c.shared&&c.author===uid).sort((a,b)=>((a.ord??a.ts)-(b.ord??b.ts)));
+  const prevT=new Set([...document.querySelectorAll("#trayCards .sticky")].map(x=>x.dataset.id));
   $("trayCards").innerHTML=mine.map(c=>cardHTML(c,true)).join("");
   $("trayLabel").textContent=mine.length?`🤫 YOUR PRIVATE PILE (${mine.length}) — drag up to share`:"🤫 YOUR PRIVATE PILE — write here, drag up to share";
-  document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDrag(st,st.dataset.id);});
+  document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDrag(st,st.dataset.id);if(prevT.has(st.dataset.id))st.style.animation="none";});
   document.querySelectorAll("#trayCards .toBoardBtn").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];shareCard(b.dataset.id,Math.min(c.col||0,curTpl().cols.length-1));});
   document.querySelectorAll("#trayCards .colTag").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(!c)return;c.col=((c.col||0)+1)%curTpl().cols.length;send("card_patch",{id:c.id,patch:{col:c.col}});renderTray();sfx("blip");});
   document.querySelectorAll("#trayCards .delBtn").forEach(b=>b.onclick=()=>delCard(b.dataset.id));
@@ -2463,7 +2489,7 @@ function badgeHTML(id,big){
 }
 function renderPeople(){
   const ids=Object.keys(people);
-  $("who").innerHTML=ids.slice(0,4).map(id=>badgeHTML(id)).join("")+(ids.length>4?`<span class="avatar" style="background:#9a94ad">+${ids.length-4}</span>`:"");
+  $("who").innerHTML=ids.slice(0,3).map(id=>badgeHTML(id)).join("")+(ids.length>3?`<span class="avatar" style="background:#9a94ad" title="${esc(ids.slice(3).map(i=>people[i]?.name||"?").join(", "))}">+${ids.length-3}</span>`:"");$("who").title=ids.length+" on the board: "+ids.map(i=>people[i]?.name||"?").join(", ");
   renderWhoPop();
   renderIce();
 }
@@ -2477,6 +2503,7 @@ function groupRuns(list){
   return runs;
 }
 function renderBoard(){if(editLock){editPending=true;return;}
+  const prevIds=new Set([...document.querySelectorAll("#board .sticky")].map(x=>x.dataset.id)),sY=window.scrollY,sX=window.scrollX,bSL=$("board").scrollLeft,bST=$("board").scrollTop;const scs=[...document.querySelectorAll("#board .col,#board .cards")].map(x=>[x.scrollTop]);
   const tpl=curTpl();
   const byCol=tpl.cols.map(()=>[]);
   for(const c of Object.values(S.cards)){
@@ -2524,8 +2551,10 @@ function renderBoard(){if(editLock){editPending=true;return;}
     const cid=st.dataset.id,cv=st.querySelector(".doodleCard");
     if(cv){bindDoodleCanvas(cv,cid);repaintCardDoodles(cid);}
     bindDrag(st,cid);
+    if(prevIds.has(cid))st.style.animation="none";
   });
   sizeBoardCanvas();
+  document.querySelectorAll("#board .col,#board .cards").forEach((x,i)=>{if(scs[i])x.scrollTop=scs[i][0];});$("board").scrollLeft=bSL;$("board").scrollTop=bST;if(window.scrollY!==sY||window.scrollX!==sX)window.scrollTo(sX,sY);
 }
 function rotFor(id){let h=7;for(const ch of id)h=(h*31+ch.charCodeAt(0))>>>0;return ((h%5)-2)*0.9;}
 const TINTS=[0,26,48,68,92,140,168,192,216,252,284,322].map(h=>`hsl(${h},78%,87%)`);
@@ -2539,9 +2568,9 @@ function cardHTML(c,tray){
   const cols=curTpl().cols;
   return `<div class="sticky a${c.col%6} ${lc} tg${c.tag||0}" data-id="${c.id}" data-own="${own?1:0}" style="--rot:${rotFor(c.id)}deg;background:${anonHide?tintFor(c.id):tintFor(c.author)}">
     ${tray?`<button class="colTag k${Math.min(c.col,cols.length-1)}" data-id="${c.id}" title="Lands in this column — click to change">🏷 ${esc(cols[Math.min(c.col,cols.length-1)]||"?")}</button>`:""}
-    <div class="txt">${esc(c.text)}</div>
-    ${c.img?`<img class="cimg" src="${esc(c.img)}" alt="">`:""}
-    ${own?`<span class="cardTools"><button class="tagBtn" data-id="${c.id}" title="Colour tag: click to cycle (e.g. green = process, yellow = team)">🎨</button><button class="imgBtn" data-id="${c.id}" title="${c.img?"Remove the picture":"Add a picture"}">${c.img?"🗑️":"🖼️"}</button></span>`:""}
+    ${(c.hid&&!own)?`<div class="txt hidTxt" title="Hidden by its author">Hidden card, hidden card, hidden card</div>`:`<div class="txt">${c.hid?`<span class="hidBadge" title="Only you can read this until you reveal it">🙈 hidden</span>`:""}${esc(c.text)}</div>`}
+    ${c.img&&!(c.hid&&!own)?`<img class="cimg" src="${esc(c.img)}" alt="">`:""}
+    ${own?`<span class="cardTools"><button class="hidBtn" data-id="${c.id}" title="${c.hid?"Reveal this card to everyone":"Hide this card from others (stays hidden when you drag it to the board)"}">${c.hid?"👁️":"🙈"}</button><button class="tagBtn" data-id="${c.id}" title="Colour tag: click to cycle (e.g. green = process, yellow = team)">🎨</button><button class="imgBtn" data-id="${c.id}" title="${c.img?"Remove the picture":"Add a picture"}">${c.img?"🗑️":"🖼️"}</button></span>`:""}
     <div class="meta">
       <span class="author">${anonHide?"":esc(c.authorName||"")}</span>
 
@@ -3628,7 +3657,7 @@ const GAMES={
   ark:{icon:"🧱",name:"Arkanoid",hint:"Move over the field to steer your paddle. Clear every brick!",solo:true},
 };
 const SKWORDS=["sprint","bug","deploy","coffee","meeting","deadline","merge","backlog","keyboard","pizza","burndown","standup","refactor","wifi","release","testing","rubber duck","scrum","ticket","hotfix","laptop","donut","rocket","unicorn"];
-let G=null,gInvite=null,SK=null;
+let G=null,gInvite=null,SK=null,gInviteT=null;
 function gameOppName(){return people[G.opp]?.name||"?";}
 function pickWord(){return SKWORDS[(Math.random()*SKWORDS.length)|0];}
 
@@ -3648,23 +3677,29 @@ function renderGamePlayers(gk){
   const ps=$("gamePlayers");ps.style.display="flex";
   const ids=Object.keys(people).filter(id=>id!==uid);
   ps.innerHTML=`<p class="gmHint">${GAMES[gk].icon} ${GAMES[gk].name} — pick your opponent:</p>`+(ids.length?ids.map(id=>`<button class="fxOpt" data-p="${id}">${badgeHTML(id)} <span>${esc(people[id].name||"?")}</span></button>`).join(""):`<p class="gmHint">No one else is here yet.</p>`);
-  ps.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{send("game_invite",{game:gk,to:b.dataset.p});gInvite={game:gk,to:b.dataset.p};$("gameMenuBack").classList.remove("show");toast(`${GAMES[gk].icon} Invite sent to ${people[b.dataset.p]?.name||"?"}`);sfx("blip");});
+  ps.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{send("game_invite",{game:gk,to:b.dataset.p});setGInvite({game:gk,to:b.dataset.p});$("gameMenuBack").classList.remove("show");toast(`${GAMES[gk].icon} Invite sent to ${people[b.dataset.p]?.name||"?"}`);sfx("blip");});
 }
+function setGInvite(v){gInvite=v;if(gInviteT){clearTimeout(gInviteT);gInviteT=null;}if(v)gInviteT=setTimeout(()=>{if(gInvite===v){gInvite=null;$("gameInvBack").classList.remove("show");toast("⏳ Game invite expired");}},30000);}
 function onGameInvite(m){
   if(m.to!==uid)return;
+  if(gInvite&&gInvite.to===m.from&&!G){
+    if(String(uid)<String(m.from))return; /* mutual invites: the lower uid's invite stands, the other side accepts it */
+    setGInvite(null);send("game_accept",{game:m.game,to:m.from});startGame(m.game,m.from,"p2");toast("🎮 Game on!");return;
+  }
   if(G||gInvite){send("game_decline",{game:m.game,to:m.from,busy:true});return;}
-  gInvite={game:m.game,to:m.from};
+  setGInvite({game:m.game,to:m.from});
   if(!GAMES[m.game]){send("game_decline",{game:m.game,to:m.from});return;}
   const g=GAMES[m.game];
   $("gameInvTitle").textContent=`${g.icon} ${g.name}`;
   $("gameInvText").textContent=`${people[m.from]?.name||"?"} challenges you!`;
   $("gameInvBack").classList.add("show");sfx("tada");
 }
-$("gameAccept").onclick=()=>{if(!gInvite)return;send("game_accept",{game:gInvite.game,to:gInvite.to});startGame(gInvite.game,gInvite.to,"p2");$("gameInvBack").classList.remove("show");gInvite=null;};
-$("gameDecline").onclick=()=>{if(!gInvite)return;send("game_decline",{game:gInvite.game,to:gInvite.to});$("gameInvBack").classList.remove("show");gInvite=null;};
+$("gameAccept").onclick=()=>{if(!gInvite)return;const gi=gInvite;setGInvite(null);send("game_accept",{game:gi.game,to:gi.to});startGame(gi.game,gi.to,"p2");$("gameInvBack").classList.remove("show");};
+$("gameDecline").onclick=()=>{if(!gInvite)return;send("game_decline",{game:gInvite.game,to:gInvite.to});$("gameInvBack").classList.remove("show");setGInvite(null);};
 
 function startGame(game,opp,role){
   if(SK){$("sketchBack").classList.remove("show");if(uid===SK.drawer){skDeadR=SK.r;sendRetried("sketch_end",{});SK=null;}else{SK.silent=true;skLeft=true;}}
+  setGInvite(null);
   G={game,opp,role,py:128,oy:128,ball:{x:240,y:160,vx:role==="p1"?175:-175,vy:80},score:[0,0],over:false,lastSend:0,ttt:null};
   if(game==="ttt")G.ttt={b:["","","","","","","","",""],turn:"X",me:role==="p1"?"X":"O"};
   $("gamePlayTitle").textContent=GAMES[game].solo?`${GAMES[game].icon} ${GAMES[game].name}`:`${GAMES[game].icon} ${myName} vs ${gameOppName()}`;
@@ -3676,7 +3711,7 @@ function startGame(game,opp,role){
   if(game==="pong"){$("gameScore").textContent="0 : 0";pongLoop();}else if(game==="ark"){G.ark=null;arkStart();arkLoop();}else if(game==="ttt")renderTtt();
   $("gamePlayBack").classList.add("show");
 }
-function endGame(notify){const hadOpp=G&&G.opp;G=null;if(gmHb){clearInterval(gmHb);gmHb=null;}["gamePlayBack","gameMenuBack","gameInvBack"].forEach(id=>$(id).classList.remove("show"));if(notify&&hadOpp)send("game_end",{});}
+function endGame(notify){setGInvite(null);const hadOpp=G&&G.opp;G=null;if(gmHb){clearInterval(gmHb);gmHb=null;}["gamePlayBack","gameMenuBack","gameInvBack"].forEach(id=>$(id).classList.remove("show"));if(notify&&hadOpp)send("game_end",{});}
 $("gameQuit").onclick=()=>{endGame(true);};
 function resetGame(){if(!G)return;if(G.game==="c4"||G.game==="rps"||G.game==="mem"){G.rn++;G.n=0;G.over=false;G.fx=false;gmInit();gmSend();gmRender();return;}if(G.game==="ark"){G.over=false;arkStart();sfx("blip");return;}G.score=[0,0];G.over=false;G.ball={x:240,y:120+Math.random()*80,vx:(Math.random()<.5?-1:1)*175,vy:(Math.random()-.5)*160};if(G.ttt){G.ttt={b:["","","","","","","","",""],turn:"X",me:G.ttt.me};renderTtt();}else $("gameScore").textContent="0 : 0";}
 $("gameRematch").onclick=()=>{if(!G)return;const nw=G.game==="c4"||G.game==="rps"||G.game==="mem";resetGame();if(G.opp&&!nw)send("game_rematch",{});sfx("blip");};
@@ -3892,6 +3927,8 @@ function skPlayerIds(){return [uid,...Object.keys(people).filter(id=>id!==uid)].
 function skNextDrawer(){const ids=skPlayerIds();const i=ids.indexOf(SK.drawer);return ids[(i+1)%ids.length]||uid;}
 function skLev(a,b){const la=a.length,lb=b.length;if(!la)return lb;if(!lb)return la;const d=[];for(let i=0;i<=la;i++)d[i]=[i];for(let j=0;j<=lb;j++)d[0][j]=j;for(let i=1;i<=la;i++)for(let j=1;j<=lb;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[la][lb];}
 function skNewRound(drawerId,r){
+  if(SK&&SK.tickIv){clearInterval(SK.tickIv);}
+  if(SK&&SK.chooseT){clearTimeout(SK.chooseT);}
   const keep=(SK&&SK.scores)||{};
   SK={drawer:drawerId,r:r||null,scores:keep,word:null,choices:null,startedAt:0,hintArr:null,rev:new Set(),strokes:[],color:SKCOLS[0],size:SKSIZES[1][1],gotIt:false,hintsDone:{},chooseT:null,tickIv:null,sid:0,silent:false};
   skClearLocal();
@@ -4017,7 +4054,7 @@ let skDrawing=false;
   let skTickN=0;
   setInterval(()=>{if(SK&&uid===SK.drawer&&SK.word&&SK.strokes.length){const sp=[];for(let i=0;i<SK.word.length;i++)if(SK.word[i]===" ")sp.push(i);send("sketch_digest",{s:SK.strokes.map(st=>[st.sid,st.pts.length]),t:SK.startedAt,w:{len:SK.word.length,sp,rev:[...SK.rev].map(i=>[i,SK.word[i]])}});}},2000);
   setInterval(()=>{sendStroke();if(SK&&uid===SK.drawer&&(skTickN=(skTickN+1)%8)===0){const st=SK.strokes[SK.strokes.length-1];if(st&&st.resend>0){st.resend--;send("sketch_draw",{segs:[{sid:st.sid,c:st.c,w:st.w,pts:st.pts}]});}}},90);
-  $("skGuessBtn").onclick=()=>{const v=$("skGuessInput").value.trim();if(!v||!SK)return;$("skGuessInput").value="";send("sketch_guess",{text:v});};
+  $("skGuessBtn").onclick=()=>{const v=$("skGuessInput").value.trim();if(!v||!SK)return;$("skGuessInput").value="";send("sketch_guess",{text:v});skFeed(`<b>${esc(myName)}:</b> ${esc(v)}`);};
   $("skGuessInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("skGuessBtn").click();e.stopPropagation();});
   $("skClear").onclick=()=>{if(!SK)return;SK.strokes=[];skClearLocal();sendRetried("sketch_clear",{});sfx("blip");};
   $("skPass").onclick=()=>{if(!SK||uid!==SK.drawer)return;sketchStart(skNextDrawer(),0);};
@@ -4031,5 +4068,5 @@ let skDrawing=false;
 </script>
     
   
-</body>
+  </body>
 </html>
