@@ -44,6 +44,42 @@ function group(name, vars, tests) {
 }
 
 describe("5. tiny limits", { concurrency: !remote }, () => {
+  // First the groups with short days: on the deployment they also clear the hourly count of earlier runs.
+  const DAY = 24_000;
+  group("the daily budget", { RESERVE_BYTES: STEP, DAILY_BYTES: 2 * STEP, DAY_MS: DAY }, url => {
+    it("growth over it is refused as temporary and works the next day", async () => {
+      await nextDay(DAY);
+      const a = await start(url()), b = await start(url());
+      assert.equal(await refusedStart(url()), "no_new_boards");
+      assert.equal(await fill(a), "slow_down");
+      assert.equal(await b.save({ t: "vote" }), 2, "small changes still fit in what is reserved");
+      const late = a.opOfSize(30_000);
+      assert.equal(await a.answer(late), "slow_down");
+      await nextDay(DAY);
+      a.log.length = 0;
+      a.opOfSize(30_000, late); // the same change, sent again
+      assert.equal(typeof (await a.answer(late)), "number");
+      await start(url());
+    });
+  });
+
+  const LONG_DAY = 72_000, HOUR = LONG_DAY / 24;
+  group("new boards", { NEW_BOARDS_PER_IP: 2, NEW_BOARDS_PER_DAY: 3, DAY_MS: LONG_DAY }, url => {
+    it("are limited per address and hour, and per day for everyone", async () => {
+      // The deployment has counted other tests' boards today; a new local server starts empty.
+      if (remote || LONG_DAY - (Date.now() % LONG_DAY) < 15_000) await nextDay(LONG_DAY);
+      const board = newBoard(), key = newKey();
+      const [a] = await Promise.all([start(url(), board, key), start(url())]);
+      assert.equal(await refusedStart(url()), "no_new_boards");
+      assert.equal((await join(url(), board, key, { create: init() })).ops.length, 1, "opening an existing board is not a new one");
+      assert.equal(await a.save({ t: "vote" }), 2);
+      await sleep(HOUR + 200);
+      await start(url());
+      await sleep(HOUR + 200);
+      assert.equal(await refusedStart(url()), "no_new_boards", "the third was the last of the day");
+    });
+  });
+
   group("one board", { MAX_PEOPLE: 2, MAX_CHANGES: 12, MAX_BOARD_BYTES: 250_000, MAX_OP_BYTES: 40_000, MAX_LIVE_BYTES: 500, RESERVE_BYTES: STEP }, url => {
     it("a change or live message that is too large is refused, the next one goes through", async () => {
       const board = newBoard(), key = newKey(), a = await start(url(), board, key), b = await join(url(), board, key);
@@ -112,41 +148,6 @@ describe("5. tiny limits", { concurrency: !remote }, () => {
       assert.equal(await b.save({ t: "vote" }), 3, "what is reserved can still be used");
       assert.equal(await fill(b), "board_full");
       assert.equal((await join(url(), board, key)).ops.length, a.ops.length);
-    });
-  });
-
-  const DAY = 24_000;
-  group("the daily budget", { RESERVE_BYTES: STEP, DAILY_BYTES: 2 * STEP, DAY_MS: DAY }, url => {
-    it("growth over it is refused as temporary and works the next day", async () => {
-      await nextDay(DAY);
-      const a = await start(url()), b = await start(url());
-      assert.equal(await refusedStart(url()), "no_new_boards");
-      assert.equal(await fill(a), "slow_down");
-      assert.equal(await b.save({ t: "vote" }), 2, "small changes still fit in what is reserved");
-      const late = a.opOfSize(30_000);
-      assert.equal(await a.answer(late), "slow_down");
-      await nextDay(DAY);
-      a.log.length = 0;
-      a.opOfSize(30_000, late); // the same change, sent again
-      assert.equal(typeof (await a.answer(late)), "number");
-      await start(url());
-    });
-  });
-
-  const LONG_DAY = 72_000, HOUR = LONG_DAY / 24;
-  group("new boards", { NEW_BOARDS_PER_IP: 2, NEW_BOARDS_PER_DAY: 3, DAY_MS: LONG_DAY }, url => {
-    it("are limited per address and hour, and per day for everyone", async () => {
-      // The deployment has counted other tests' boards today; a new local server starts empty.
-      if (remote || LONG_DAY - (Date.now() % LONG_DAY) < 15_000) await nextDay(LONG_DAY);
-      const board = newBoard(), key = newKey();
-      const [a] = await Promise.all([start(url(), board, key), start(url())]);
-      assert.equal(await refusedStart(url()), "no_new_boards");
-      assert.equal((await join(url(), board, key, { create: init() })).ops.length, 1, "opening an existing board is not a new one");
-      assert.equal(await a.save({ t: "vote" }), 2);
-      await sleep(HOUR + 200);
-      await start(url());
-      await sleep(HOUR + 200);
-      assert.equal(await refusedStart(url()), "no_new_boards", "the third was the last of the day");
     });
   });
 });

@@ -9,7 +9,7 @@ import { APPROVED_ME_BYTES, deploy, folder, settled, wrangler } from "./server.j
 
 function run(url, ...files) {
   return new Promise((done, fail) => {
-    const args = ["--test", "--test-force-exit", "--test-timeout=300000", "--test-reporter=spec", ...files.map(f => `test/${f}.test.js`)];
+    const args = ["--test", "--test-timeout=300000", "--test-reporter=spec", ...files.map(f => `test/${f}.test.js`)];
     spawn(process.execPath, args, { cwd: folder, env: { ...process.env, RETRO_URL: url }, stdio: "inherit" })
       .on("close", code => (code ? fail(new Error(`failed: ${files}`)) : done()));
   });

@@ -39,7 +39,11 @@ export class Client {
       this.ws.onerror = () => fail(new Error("could not connect"));
     });
     this.opened.catch(() => {});
-    this.ws.onclose = e => (this.closed = { code: e.code, reason: e.reason }, this.wake());
+    this.ws.onclose = e => {
+      clearInterval(this.timer);
+      this.closed = { code: e.code, reason: e.reason };
+      this.wake();
+    };
     this.ws.onmessage = e => {
       const m = typeof e.data === "string" ? { t: e.data } : (({ head, blobs }) => ({ ...head, blobs }))(decode(e.data));
       this.log.push(m);
