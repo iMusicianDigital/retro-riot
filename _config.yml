@@ -1,0 +1,9 @@
+# GitHub Pages builds this repo's root with Jekyll on every merge to main.
+# Only index.html may reach the public site. Everything else at the root goes on this list;
+# tools/dev/verify.sh fails when a file is missing from it. Names starting with "." or "_" are skipped by Jekyll itself.
+exclude:
+  - AGENTS.md
+  - docs
+  - factory
+  - server
+  - tools

@@ -1,0 +1,3 @@
+# The factory scripts run in Git Bash on Windows too: CRLF line endings would break them.
+# index.html is deliberately not listed, so this file cannot change it.
+*.sh text eol=lf
