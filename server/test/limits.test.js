@@ -4,13 +4,17 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { Client, init, newBoard, newKey, sleep } from "./client.js";
-import { remote, serve, status } from "./server.js";
+import { onNewVersion, remote, serve, status } from "./server.js";
 
 const STEP = 100_000; // what a board reserves at a time here
 const everyone = [];
 const join = (url, board, key, hello) => (everyone.push(new Client(url, board, key)), everyone.at(-1).join(hello));
-const start = (url, board = newBoard(), key = newKey()) => join(url, board, key, { create: init() });
+const start = async (url, board = newBoard(), key = newKey()) => {
+  await onNewVersion(board);
+  return join(url, board, key, { create: init() });
+};
 const refusedStart = async (url, board = newBoard(), key = newKey()) => {
+  await onNewVersion(board);
   const c = new Client(url, board, key, { keepalive: false });
   await c.hello({ create: init() });
   const reason = await c.refusal();
@@ -89,7 +93,9 @@ describe("5. tiny limits", { concurrency: !remote }, () => {
       a.send({ t: "live" }, randomBytes(500));
       assert.equal((await b.got("live")).blobs[0].length, 500);
       assert.equal((await a.got("refused", m => m.of === "live")).reason, "too_large");
-      const fresh = new Client(url(), newBoard(), newKey(), { keepalive: false });
+      const unmade = newBoard();
+      await onNewVersion(unmade);
+      const fresh = new Client(url(), unmade, newKey(), { keepalive: false });
       await fresh.opened;
       fresh.send({ t: "hello", token: "A".repeat(43), since: 0, create: { opId: "x" } }, randomBytes(9), randomBytes(40_001));
       assert.equal(await fresh.refusal(), "too_large");

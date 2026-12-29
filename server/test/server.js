@@ -79,14 +79,26 @@ export async function deploy(vars) {
   const out = await wrangler("deploy", ...asVars(vars ? { ...vars, MAX_ME_BYTES: mark } : {}));
   const url = out.match(/https:\/\/\S+\.workers\.dev/)[0];
   await settled(mark, url);
+  deployed = { url, mark };
   return { url, version: out.match(/Version ID: (\S+)/)[1] };
 }
 export const APPROVED_ME_BYTES = 8 * 1024;
 
-// Waits until the limit for names is exactly `mark` bytes on eight new boards at once, twice in a row,
+// Cloudflare replaces a version bit by bit, so a new board can still get the one before.
+// This waits until the version deployed last answers for exactly this board. It creates nothing.
+let deployed;
+export async function onNewVersion(board) {
+  for (let tries = 0; deployed; tries++) {
+    if ((await probe(deployed.url, deployed.mark, board)) === "not_found" && (await probe(deployed.url, deployed.mark + 1, board)) === "too_large") return;
+    if (tries > 30) throw new Error("the new version does not answer for this board");
+    await sleep(1000);
+  }
+}
+
+// Waits until the limit for names is exactly `mark` bytes on eight new boards at once, three times in a row,
 // then lets objects that are still awake be replaced.
 export async function settled(mark, url) {
-  for (let good = 0, tries = 0; good < 2; tries++) {
+  for (let good = 0, tries = 0; good < 3; tries++) {
     if (tries > 60) throw new Error("the new version does not answer");
     const seen = await Promise.all(Array.from({ length: 8 }, () => Promise.all([probe(url, mark), probe(url, mark + 1)])));
     good = seen.every(([fits, over]) => fits === "not_found" && over === "too_large") ? good + 1 : 0;
@@ -94,9 +106,9 @@ export async function settled(mark, url) {
   }
   await sleep(5000);
 }
-async function probe(url, size) {
+async function probe(url, size, board = newBoard()) {
   try {
-    const c = new Client(url, newBoard(), newKey(), { keepalive: false });
+    const c = new Client(url, board, newKey(), { keepalive: false });
     await c.opened;
     c.send({ t: "hello", token: "A".repeat(43), since: 0 }, randomBytes(size));
     return await c.refusal();
