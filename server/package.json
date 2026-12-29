@@ -1,0 +1,12 @@
+{
+  "name": "retro-riot-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-timeout=240000 test/board.test.js test/keepalive.test.js test/limits.test.js test/operator.test.js test/storage.test.js",
+    "test:deployed": "node test/deployed.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}
