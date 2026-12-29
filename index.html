@@ -1177,14 +1177,15 @@ function buildMD(){
   const shared=Object.values(S.cards).filter(c=>c.shared);
   const au=c=>S.cfg.anon?"":(c.authorName?" _("+c.authorName+")_":"");
   const vt=n=>hid||!n?"":" (▲"+n+")";
+  const tx=c=>hidFromMe(c)?"Hidden card":c.text.replace(/\n/g," ");
   t.cols.forEach((name,i)=>{
     lines.push("## "+name);if((t.descs||[])[i])lines.push("_"+t.descs[i]+"_");lines.push("");
     const cs=shared.filter(c=>Math.min(c.col||0,t.cols.length-1)===i).sort((a,b)=>(a.ord??a.ts)-(b.ord??b.ts));
     const seen=new Set();let any=false;
     for(const c of cs){
       if(c.group){if(seen.has(c.group))continue;seen.add(c.group);const gs=cs.filter(x=>x.group===c.group);
-        if(gs.length>1){lines.push("- **Group**"+vt(gs.reduce((a,x)=>a+vc(x),0)));gs.forEach(x=>lines.push("  - "+x.text.replace(/\n/g," ")+vt(vc(x))+au(x)));any=true;continue;}}
-      lines.push("- "+c.text.replace(/\n/g," ")+vt(vc(c))+au(c));any=true;
+        if(gs.length>1){lines.push("- **Group**"+vt(gs.reduce((a,x)=>a+vc(x),0)));gs.forEach(x=>lines.push("  - "+tx(x)+vt(vc(x))+au(x)));any=true;continue;}}
+      lines.push("- "+tx(c)+vt(vc(c))+au(c));any=true;
     }
     if(!any)lines.push("_(no cards)_");lines.push("");
   });
@@ -1359,6 +1360,19 @@ function toggleVote(id){
 function removeVote(id){const c=S.cards[id];if(!c)return;if(locked())return;setMyVote(id,Math.max(0,vN(c.votes[uid])-1));}
 
 /* ---------------- actions ---------------- */
+const hidFromMe=c=>!!c.hid&&c.author!==uid;
+function cardToAction(id,done){
+  const c=S.cards[id];if(!c)return;
+  if(hidFromMe(c)){toast("🙈 This card is hidden until its author reveals it.");return;}
+  if(c.hid){
+    if(locked()){toast("🔒 The retro is read-only right now.");return;}
+    askYN("This will reveal your hidden card to everyone. Turn it into an action item?",()=>{if(locked()){toast("🔒 The retro is read-only right now.");return;}patchCard(id,{hid:false});cardToAction(id,done);},true);
+    return;
+  }
+  const action={id:"a"+Math.random().toString(36).slice(2,9),text:c.text,author:c.author,authorName:c.authorName||"",col:c.col||0,owner:"Team",due:"",done:false};
+  S.actions[action.id]=action;send("action_add",{action});renderActions();
+  done(c);
+}
 function toggleAction(id,done){if(locked()){toast("🔒 The retro is read-only right now.");renderActions();return;}if(!S.actions[id])return;S.actions[id].done=done;send("action_toggle",{id,done});renderActions();}
 function delAction(id){if(locked()){toast("🔒 The retro is read-only right now.");return;}delete S.actions[id];send("action_del",{id});renderActions();}
 
@@ -1616,9 +1630,10 @@ $("fbCopyBtn").onclick=async()=>{
 };
 
 /* ---------------- v6: in-design confirm modal ---------------- */
-let ynCb=null;
-function askYN(text,cb){
-  $("ynText").textContent=text;ynCb=cb;
+let ynCb=null,ynCareful=false;
+/* careful: a held Enter does not answer, and Enter on Nope means no */
+function askYN(text,cb,careful){
+  $("ynText").textContent=text;ynCb=cb;ynCareful=!!careful;
   $("ynModal").classList.add("show");
   $("ynOk").focus();
 }
@@ -1626,6 +1641,8 @@ $("ynOk").onclick=()=>{$("ynModal").classList.remove("show");const cb=ynCb;ynCb=
 $("ynCancel").onclick=()=>{$("ynModal").classList.remove("show");ynCb=null;};
 document.addEventListener("keydown",e=>{
   if(!$("ynModal").classList.contains("show"))return;
+  if(ynCareful&&e.key==="Enter"&&e.repeat){e.preventDefault();return;}
+  if(ynCareful&&e.key==="Enter"&&document.activeElement===$("ynCancel"))return;
   if(e.key==="Enter"){e.preventDefault();$("ynOk").click();}
   else if(e.key==="Escape"){$("ynCancel").click();}
 });
@@ -2152,10 +2169,9 @@ function applyDrop(id,drop){
   const c=S.cards[id];if(!c)return;
   const patch={};
   if(drop.type==="action"){
-    const action={id:"a"+Math.random().toString(36).slice(2,9),text:c.text,author:c.author,authorName:c.authorName||"",col:c.col||0,owner:"Team",due:"",done:false};
-    S.actions[action.id]=action;send("action_add",{action});renderActions();
+    cardToAction(id,c=>{
     if(!c.shared){const p2={shared:true,col:c.col||0,group:null,ord:Date.now()};Object.assign(c,p2);send("card_patch",{id,patch:p2,card:cardSnap(c)});}
-    renderBoard();renderTray();toast("Mirrored into The Moves 🎯");sfx("blip");return;
+    renderBoard();renderTray();toast("Mirrored into The Moves 🎯");sfx("blip");});return;
   }
   if(drop.type==="tray"){
     patch.shared=false;patch.group=null;
@@ -2533,12 +2549,7 @@ function renderBoard(){if(editLock){editPending=true;return;}
   }).join("");
   document.querySelectorAll(".voteBtn").forEach(b=>b.onclick=()=>toggleVote(b.dataset.id));
   document.querySelectorAll(".delBtn").forEach(b=>b.onclick=()=>delCard(b.dataset.id));
-  document.querySelectorAll(".toAction").forEach(b=>b.onclick=()=>{
-    const c=S.cards[b.dataset.id];if(!c)return;
-    const action={id:"a"+Math.random().toString(36).slice(2,9),text:c.text,author:c.author,authorName:c.authorName||"",col:c.col||0,owner:"Team",due:"",done:false};
-    S.actions[action.id]=action;send("action_add",{action});renderActions();
-    toast("Turned into an action item ↓");
-  });
+  document.querySelectorAll(".toAction").forEach(b=>b.onclick=()=>cardToAction(b.dataset.id,()=>toast("Turned into an action item ↓")));
   document.querySelectorAll(".rxAdd").forEach(b=>b.onclick=ev=>{ev.stopPropagation();openRxPop(b,b.dataset.id);});
   document.querySelectorAll(".rxChip").forEach(b=>b.onclick=()=>toggleReaction(b.dataset.id,b.dataset.e));
   document.querySelectorAll(".sortPill").forEach(b=>b.onclick=()=>{if(secretHidden()&&!sortByVotes){toast("🤫 Votes are secret until the facilitator reveals them.");return;}sortByVotes=!sortByVotes;renderBoard();});
@@ -2574,7 +2585,7 @@ function cardHTML(c,tray){
     <div class="meta">
       <span class="author">${anonHide?"":esc(c.authorName||"")}</span>
 
-      ${tray?`<button class="toBoardBtn" data-id="${c.id}" title="Send to the board">⬆ To board</button>`:`<button class="toAction" data-id="${c.id}" title="Turn into action item">↪</button>`}
+      ${tray?`<button class="toBoardBtn" data-id="${c.id}" title="Send to the board">⬆ To board</button>`:hidFromMe(c)?"":`<button class="toAction" data-id="${c.id}" title="Turn into action item">↪</button>`}
       ${c.author===uid?`<button class="delBtn" data-id="${c.id}" title="Remove card">✕</button>`:""}
       ${tray?"":`${(S.cfg.maxCard||1)>1&&mine?`<button class="voteMinus" data-id="${c.id}" title="Take one of your votes back">−</button>`:""}<button class="voteBtn ${mine?"voted":""}" data-id="${c.id}" title="Vote (${myVoteCount()}/${MAX_VOTES} used${secretHidden()?"; votes are secret until revealed":""})">▲ ${n||""}</button>`}
     </div>
