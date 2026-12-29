@@ -1,0 +1,33 @@
+// The live Worker is the top level, the test Worker is env.test. Each has its own boards.
+// Always name the environment: --env test, or --env="" for live (factory/PLAYBOOK.md, "The server").
+// Limits are not set here: src/limits.js holds them, so test and live cannot drift apart.
+{
+  "name": "retro-riot-server",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Request logs would keep board ids and IP addresses.
+  "observability": { "enabled": false },
+  // NEVER remove, rename or change an entry: that can erase every board for good.
+  "exports": {
+    "Board": { "type": "durable-object", "storage": "sqlite" },
+    "Gate": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "BOARD", "class_name": "Board" },
+      { "name": "GATE", "class_name": "Gate" }
+    ]
+  },
+  "env": {
+    "test": {
+      "durable_objects": {
+        "bindings": [
+          { "name": "BOARD", "class_name": "Board" },
+          { "name": "GATE", "class_name": "Gate" }
+        ]
+      }
+    }
+  }
+}
