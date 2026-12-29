@@ -1051,7 +1051,7 @@ async function openBox(){
 function keepBox(){
   const row=e=>[e.id,e.s=e.s||b64u(e.blob),e.why],out=outbox.filter(e=>e.blob).map(row);
   try{
-    if(out.length||lost.length)localStorage.setItem(boxName(),JSON.stringify({run:run||box.run,seq:Math.max(last,box.seq||0),out,lost:lost.map(row)}));
+    if(out.length||lost.length)localStorage.setItem(boxName(),JSON.stringify({run:run||box.run,seq:Math.max(last,box.seq||0),out,lost:lost.filter(e=>e.blob).map(row)}));
     else localStorage.removeItem(boxName());
     keepWarned=false;
   }catch(e){if(!keepWarned)toast("⚠️ This browser can't store your changes. Keep this tab open until the status says saved.");keepWarned=true;}
@@ -1085,19 +1085,21 @@ const said=m=>{
   return (m.card||m.action||m.a||p).text||m.text||(m.cfg&&m.cfg.topic)||(m.t==="ice"&&m.ice)||(m.columns&&m.name+": "+m.columns.map(c=>c.name).join(" · "))
     ||({vote:"A vote",react:"A reaction",card_del:"Removing a card",img_add:"A picture",doodle:"A doodle",cfg_set:"A change to the settings"}[m.t]||(p.img?"A picture on a card":p.col||"shared" in p?"Moving a card":"A small change"))+on;
 };
-function lose(l,why){if(!l.length)return;lost.push(...l.filter(e=>e.blob).map(e=>({...e,why,said:said(e.ch)})));keepBox();showLost();}
+function lose(l,why){if(!l.length)return;lost.push(...l.map(e=>({...e,why,said:said(e.ch)})));keepBox();showLost();}
 function showLost(){
   if(!lost.length)return;
   $("lostWhy").textContent=[...new Set(lost.map(e=>e.why))].join(" ");
   $("lostText").value=lost.map(e=>e.said||said(e.ch)).join("\n");$("lostModal").classList.add("show");
 }
+$("lostCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("lostText").value);}catch(e){$("lostText").select();document.execCommand("copy");}toast("📋 Copied");};
+$("lostClose").onclick=()=>{$("lostModal").classList.remove("show");lost=[];keepBox();};
 
 /* ---------------- board server (messages: server/README.md) ---------------- */
 let ws=null,isOnline=false,rx=null,run=null,last=0,waitN=0,reT=null,gone=false,netSay="",fullSaid=false,loaded=0,readyAt=0,clock=null,heard=0;
 /* server time. It counts on from the server's own clock, so a wrong or changed clock here does not matter */
 const sNow=()=>clock?clock.at+performance.now()-clock.t:Date.now();
 function connect(){
-  clearTimeout(reT);drop();
+  clearTimeout(reT);drop();setNet();
   let w,t0=0;try{w=new WebSocket(SRV+"/v1/board/"+encodeURIComponent(room));}catch(e){again();return;}
   ws=w;w.binaryType="arraybuffer";rx=Promise.resolve();loaded=0;
   const slow=setTimeout(()=>{if(ws===w)offline();},15000);
@@ -1116,7 +1118,7 @@ function connect(){
 function drop(){const w=ws;ws=null;isOnline=false;for(const e of outbox)e.sent=false;clearTimeout(holdT);holdT=null;if(w){w.onopen=w.onmessage=w.onclose=null;try{w.close();}catch(e){}}}
 /* 1 s, then longer each time, up to 30 s */
 function again(ms){clearTimeout(reT);reT=setTimeout(connect,ms||Math.min(30000,1000*2**waitN++*(1+Math.random()*.2)));setNet();}
-function offline(){drop();again();if(!inBoard)joinSay(NOTHERE+(outbox.length?" "+waiting()+" kept in this browser.":""),false,true);}
+function offline(txt=NOTHERE){drop();again();if(!inBoard)joinSay(txt+(outbox.length?" "+waiting()+" kept in this browser.":""),false,true);}
 /* no more trying: only the person can change this */
 function halt(txt,start){drop();clearTimeout(reT);reT=null;born=null;netSay="not connected";setNet();if(inBoard)toast(txt);else joinSay(txt,start);}
 /* the connection is dead when nothing at all is heard after sending something */
@@ -1199,7 +1201,7 @@ function onRefused(h){
     case "no_new_boards": if(gone){born=null;drop();again(30000);}else halt("No new boards can be started right now. Try again later.",false); toast("No new boards can be started right now. Try again later."); return;
     case "room_full": if(inBoard)offline();else halt("This board has no free place right now. Try again in a few minutes."); return;
     case "too_large": halt("The server did not accept this. Reload the page and try again."); return;
-    default: offline(); /* slow_down */
+    default: offline("⚠️ The board server is busy. Trying again…"); /* slow_down */
   }
 }
 function enterBoard(){
@@ -2860,7 +2862,7 @@ function renderActions(){if(editLock){editPending=true;return;}
   $("actionList").innerHTML=list.length?list.map(a=>`
     <div class="actionItem moveNote ${a.done?"done":""}" data-id="${esc(a.id)}" data-own="${a.author===uid?1:0}" style="--rot:${rotFor(a.id)}deg;background:${tintFor(a.author||a.id)};border-top-color:var(--acc${ACC[colOf(a)%6]})">
       <div class="mvTop"><input type="checkbox" data-id="${esc(a.id)}" ${a.done?"checked":""} title="Done?"><span class="atxt">${esc(a.text)}</span><button class="delBtn adel" data-id="${esc(a.id)}" title="Remove">✕</button></div>
-      <div class="mvMeta"><input type="date" class="due" data-id="${esc(a.id)}" value="${esc(a.due)}" title="Due date (optional)"><select class="ownerSel" data-id="${esc(a.id)}" title="Who owns this move">${["Team",...Object.values(people).map(p=>p.name)].map(o=>`<option value="${esc(o)}" ${a.owner===o?"selected":""}>${esc(o)}</option>`).join("")}</select></div>
+      <div class="mvMeta"><input type="date" class="due" data-id="${esc(a.id)}" value="${esc(a.due)}" title="Due date (optional)"><select class="ownerSel" data-id="${esc(a.id)}" title="Who owns this move">${[...new Set(["Team",...Object.values(people).map(p=>p.name),a.owner||"Team"])].map(o=>`<option value="${esc(o)}" ${a.owner===o?"selected":""}>${esc(o)}</option>`).join("")}</select></div>
     </div>`).join(""):`<p style="color:var(--muted);font-size:13px;padding:6px 2px">No moves yet — every riot needs at least one action before it ends.</p>`;
   document.querySelectorAll("#actionList input[type=checkbox]").forEach(cb=>cb.onchange=()=>toggleAction(cb.dataset.id,cb.checked));
   document.querySelectorAll(".actionItem .due").forEach(d=>d.onchange=()=>{const id=d.dataset.id;save("action_due",{id,due:d.value});});
