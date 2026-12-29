@@ -74,7 +74,7 @@ export class Board extends DurableObject {
       } catch (e) {
         // For example, the free daily allowance is used up. Nothing was saved, so the page may try again later.
         console.error("not done:", e.message);
-        this.refuse(ws, frame.head.t, "slow_down", frame.head.opId);
+        this.refuse(ws, frame?.head.t ?? "", "slow_down", frame?.head.opId);
         if (!this.conns.get(ws)?.me) this.hangUp(ws, 4000, "slow_down");
       }
     });
