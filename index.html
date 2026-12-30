@@ -93,10 +93,12 @@ header .btn.small{padding:6px 11px}
 #iceBar .iceLabel{font-family:var(--disp);font-size:13px;color:var(--ink);background:var(--yel);border:2.5px solid var(--ink);border-radius:8px;padding:3px 10px;white-space:nowrap;box-shadow:2px 2px 0 var(--ink)}
 #iceQ{font-family:var(--hand);font-size:21px;font-weight:700;flex:1;min-width:200px;color:#fff}
 
-#warn,#newBanner{display:none;margin:10px 16px 0;background:var(--yel);border:3px solid var(--ink);color:var(--ink);border-radius:12px;box-shadow:3px 3px 0 var(--ink);padding:9px 14px;font-size:13px;font-weight:700}
+/* on the title line of the private pile: 27px is from the pile's top edge to the text box, long text grows upwards */
+#warn,#newBanner{display:none;position:absolute;left:14px;bottom:calc(100% - 27px);max-width:calc(100% - 28px);z-index:27;pointer-events:none;background:var(--yel);border:2px solid var(--ink);color:var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:2px 10px;font-size:12.5px;line-height:16px;font-weight:700;overflow-wrap:anywhere}
 
 /* ---------- board ---------- */
-#boardArea{position:relative}
+/* clip: a shaking board must not make the page wider, that moves everything pinned to it. Not on #app: html2canvas would then cut off the pile */
+#boardArea{position:relative;overflow-x:clip}
 #board{display:grid;gap:18px;padding:20px 16px;grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
 .col{border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:12px;min-height:190px;border:3px solid var(--ink);box-shadow:5px 5px 0 var(--ink)}
 .col.k0{background:var(--colA)}.col.k1{background:var(--colB)}.col.k2{background:var(--colC)}
@@ -152,8 +154,8 @@ body.draw .doodleCard{pointer-events:auto;touch-action:none;cursor:crosshair}
 body.draw{touch-action:none}
 body.draw #app{cursor:crosshair}
 body.draw #tray,body.draw #toolbar,body.draw #drawBtn{cursor:auto}
-#toolbar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%) translateY(300px);z-index:30;background:#fffdf6;border:3px solid var(--ink);border-radius:999px;box-shadow:5px 5px 0 var(--ink);padding:8px 12px;display:flex;gap:8px;align-items:center;transition:transform .2s}
-body.draw #toolbar{transform:translateX(-50%) translateY(0)}
+#toolbar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%) translateY(300px);z-index:30;background:#fffdf6;border:3px solid var(--ink);border-radius:999px;box-shadow:5px 5px 0 var(--ink);padding:8px 12px;display:flex;gap:8px;align-items:center;transition:transform .2s;visibility:hidden}
+body.draw #toolbar{transform:translateX(-50%) translateY(0);visibility:visible}
 #toolbar .dot{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 #toolbar .dot.sel{box-shadow:0 0 0 3px var(--ink)}
 #toolbar .tbtn{border:2px solid var(--ink);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
@@ -571,8 +573,6 @@ header>.btn.iconBig svg{width:24px;height:24px}
   <div id="iceBar"><div id="iceTop"><span class="iceLabel">🧊 WARM-UP</span><span id="iceQ"></span><span id="iceCount" title="How many have answered so far"></span><button class="btn secondary small" id="iceBtn">🎲 another one</button></div><div id="iceMid"><input id="iceInput" maxlength="90" placeholder="drop an answer… (anonymous)"><div id="iceSlots"></div></div><div id="iceAnswers"></div></div>
   <div id="topicBar"></div>
   <div id="lockBanner">🔒 Read-only: nothing can be changed until it is unlocked</div>
-  <div id="newBanner" role="status">This board uses a newer version. Reload the page to see everything.</div>
-  <div id="warn"></div>
 
   <div id="boardArea">
     
@@ -587,6 +587,8 @@ header>.btn.iconBig svg{width:24px;height:24px}
   <div id="tray">
     <div id="trayGrip" title="Drag to resize your pile"></div>
     <span id="trayLabel">🤫 Your private pile — write here, drag up to share</span>
+    <div id="newBanner" role="status">This board uses a newer version. Reload the page to see everything.</div>
+    <div id="warn" role="status"></div>
     <div id="trayRow">
       <div id="trayInWrap"><textarea id="trayInput" placeholder="Type your thought, press Enter ⏎ to add it…" maxlength="300"></textarea><button class="btn small" id="trayAddBtn" title="Same as pressing Enter">➕ Add card (Enter ⏎)</button></div>
       <div id="trayCards"></div>
@@ -1364,7 +1366,8 @@ function onMsg(m){
     case "sketch_end": if(SK){skTickStop();skDeadR=SK.r||skDeadR;SK=null;skLeft=false;$("sketchBack").classList.remove("show");toast("🎨 Sketch round ended");} break;
   }
 }
-function toast(txt){const w=$("warn");w.textContent=txt;w.style.display="block";setTimeout(()=>w.style.display="none",5000);}
+let toastT=null;
+function toast(txt){const w=$("warn");w.textContent=txt;w.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>w.style.display="none",5000);}
 
 /* ---------------- custom templates ---------------- */
 function curTpl(){return {name:S.name,cols:S.cols.map(c=>c.name),descs:S.cols.map(c=>c.desc)};}
@@ -2574,7 +2577,9 @@ function nzS(ac,t,dur,type,f0,f1,vol){const b=ac.createBuffer(1,Math.max(1,ac.sa
 function tnS(ac,t,f0,f1,dur,type,vol){const o=ac.createOscillator(),g=ac.createGain();o.type=type||"sine";o.frequency.setValueAtTime(f0,t);if(f1)o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);g.gain.setValueAtTime(vol||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.05);}
 function fxCanvasRun(dur,draw){const cv=document.createElement("canvas");cv.style.cssText="position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:90;pointer-events:none";document.body.appendChild(cv);const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr);const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);const t0=performance.now();let last=t0;(function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;ctx.clearRect(0,0,innerWidth,innerHeight);draw(ctx,(t-t0)/1000,dt);if(t-t0<dur*1000)requestAnimationFrame(frame);else cv.remove();})(t0);}
 function fxOverlay(cls,ms){const d=document.createElement("div");d.className=cls;document.body.appendChild(d);requestAnimationFrame(()=>d.style.opacity=d.dataset.op||1);setTimeout(()=>{d.style.opacity=0;setTimeout(()=>d.remove(),700);},ms);return d;}
-let lightsOffLocal=null;
+let lightsOffLocal=null,gravityT=null;
+/* effects move only #board and the cards: a moving parent takes everything pinned inside it along. Nothing moves for someone who is drawing or asks for reduced motion */
+const stayStill=()=>document.body.classList.contains("draw")||matchMedia("(prefers-reduced-motion:reduce)").matches;
 const FX2={
 fireworks(){sfxN((ac,t)=>{nzS(ac,t,.6,"bandpass",400,2400,.14);});const rs=[],ps=[],cols=["#ff5d8f","#ffd166","#6ee7b7","#7dd3fc","#c4b5fd","#fca5a5"];let last=-9;
   fxCanvasRun(5,(ctx,t,dt)=>{if(t-last>.38){last=t;rs.push({x:innerWidth*(.15+Math.random()*.7),y:innerHeight+10,vy:-(innerHeight*(.28+Math.random()*.3)),t0:t});}
@@ -2585,9 +2590,12 @@ rocket(){const el=document.createElement("span");el.className="fxEmoji";el.textC
   fxCanvasRun(2.6,(ctx,t,dt)=>{const x=-80+t*(innerWidth+240)/2.4,y=innerHeight*.55-t*70+Math.sin(t*6)*10;el.style.left=x+"px";el.style.top=y+"px";ps.push({x:x+10,y:y+34,a:1});for(const p of ps){p.a-=dt*1.4;if(p.a>0){ctx.globalAlpha=p.a*.5;ctx.fillStyle="#cbd5e1";ctx.beginPath();ctx.arc(p.x,p.y,6+(1-p.a)*16,0,7);ctx.fill();}}ctx.globalAlpha=1;});
   setTimeout(()=>el.remove(),2600);},
 applause(){sfxN((ac,t)=>{for(let i=0;i<9;i++)nzS(ac,t+i*.09,.05,"bandpass",1400,900,.12);});for(let i=0;i<16;i++){const el=document.createElement("span");el.className="fxEmoji";el.textContent="👏";el.style.fontSize=(26+Math.random()*18)+"px";const x=(i/16)*100;el.style.left=x+"vw";el.style.top="105vh";$("fxLayer").appendChild(el);el.animate([{transform:"translateY(0)"},{transform:`translateY(-${55+Math.random()*30}vh)`,opacity:1},{transform:`translateY(-${80+Math.random()*20}vh)`,opacity:0}],{duration:2200+Math.random()*900,delay:(x*12)+Math.random()*200,easing:"cubic-bezier(.3,.7,.4,1)"}).onfinish=()=>el.remove();}},
-disco(){const ball=document.createElement("div");ball.className="fxDiscoBall";document.body.appendChild(ball);const ov=fxOverlay("fxDark",5200);ov.style.background="";ov.dataset.op=".30";ov.style.background="linear-gradient(45deg,#f0f,#0ff,#ff0,#0f6)";ov.style.backgroundSize="400% 400%";ov.animate([{filter:"hue-rotate(0deg)"},{filter:"hue-rotate(360deg)"}],{duration:5200,iterations:1,easing:"linear"});ball.animate([{transform:"translateY(0)"},{transform:"translateY(200px)"}],{duration:900,easing:"cubic-bezier(.3,1.4,.5,1)",fill:"forwards"});ball.animate([{transform:"translateY(200px) rotate(0deg)"},{transform:"translateY(200px) rotate(360deg)"}],{duration:4300,delay:900,fill:"forwards"});document.querySelectorAll(".sticky").forEach(s=>{s.classList.add("bobbing");setTimeout(()=>s.classList.remove("bobbing"),4600);});sfxN((ac,t)=>{for(let i=0;i<8;i++)tnS(ac,t+i*.3,i%2?660:440,0,.18,"square",.06);});setTimeout(()=>ball.remove(),5600);},
-earthquake(){const app=$("app");app.classList.add("quaking");sfxN((ac,t)=>nzS(ac,t,.7,"lowpass",220,60,.3));setTimeout(()=>app.classList.remove("quaking"),750);},
-gravity(){sfxN((ac,t)=>{tnS(ac,t,300,60,.5,"sine",.2);tnS(ac,t+.55,180,520,.4,"triangle",.12);});document.querySelectorAll(".sticky").forEach((s,i)=>{const r=s.getBoundingClientRect(),dy=innerHeight-r.bottom-20;s.animate([{transform:`translateY(0) rotate(var(--rot,0deg))`},{transform:`translateY(${dy}px) rotate(${(Math.random()-.5)*20}deg)`,offset:.45,easing:"cubic-bezier(.5,0,.9,.5)"},{transform:`translateY(${dy*.92}px)`,offset:.62},{transform:"translateY(0) rotate(var(--rot,0deg))"}],{duration:1500,delay:i*40,fill:"both"});});},
+disco(){const ball=document.createElement("div");ball.className="fxDiscoBall";document.body.appendChild(ball);const ov=fxOverlay("fxDark",5200);ov.style.background="";ov.dataset.op=".30";ov.style.background="linear-gradient(45deg,#f0f,#0ff,#ff0,#0f6)";ov.style.backgroundSize="400% 400%";ov.animate([{filter:"hue-rotate(0deg)"},{filter:"hue-rotate(360deg)"}],{duration:5200,iterations:1,easing:"linear"});ball.animate([{transform:"translateY(0)"},{transform:"translateY(200px)"}],{duration:900,easing:"cubic-bezier(.3,1.4,.5,1)",fill:"forwards"});ball.animate([{transform:"translateY(200px) rotate(0deg)"},{transform:"translateY(200px) rotate(360deg)"}],{duration:4300,delay:900,fill:"forwards"});if(!stayStill())document.querySelectorAll(".sticky").forEach(s=>{s.classList.add("bobbing");setTimeout(()=>s.classList.remove("bobbing"),4600);});sfxN((ac,t)=>{for(let i=0;i<8;i++)tnS(ac,t+i*.3,i%2?660:440,0,.18,"square",.06);});setTimeout(()=>ball.remove(),5600);},
+earthquake(){sfxN((ac,t)=>nzS(ac,t,.7,"lowpass",220,60,.3));if(stayStill())return;const b=$("board");b.classList.add("quaking");setTimeout(()=>b.classList.remove("quaking"),750);},
+gravity(){sfxN((ac,t)=>{tnS(ac,t,300,60,.5,"sine",.2);tnS(ac,t+.55,180,520,.4,"triangle",.12);});if(stayStill())return;
+  /* falling cards make the page taller: no scrollbar may appear for that, it would push everything aside */
+  const cards=document.querySelectorAll(".sticky"),root=document.documentElement;if(root.scrollHeight<=innerHeight)root.style.overflowY="hidden";clearTimeout(gravityT);gravityT=setTimeout(()=>root.style.overflowY="",1600+cards.length*40);
+  cards.forEach((s,i)=>{const r=s.getBoundingClientRect(),dy=innerHeight-r.bottom-20;s.animate([{transform:`translateY(0) rotate(var(--rot,0deg))`},{transform:`translateY(${dy}px) rotate(${(Math.random()-.5)*20}deg)`,offset:.45,easing:"cubic-bezier(.5,0,.9,.5)"},{transform:`translateY(${dy*.92}px)`,offset:.62},{transform:"translateY(0) rotate(var(--rot,0deg))"}],{duration:1500,delay:i*40,fill:"both"});});},
 dumpster(){sfxN((ac,t)=>{for(let i=0;i<12;i++)nzS(ac,t+Math.random()*3,.07,"highpass",3000,5000,.04);});const fl=[],sm=[];const cols=["#ff6b35","#f7c548","#ff3d00","#ffb703"];
   fxCanvasRun(5.5,(ctx,t,dt)=>{
     const flick=.55+Math.sin(t*17)*.15+Math.random()*.1;
@@ -2644,7 +2652,7 @@ function fireBombs(){
     el.animate([{transform:"translateY(0)"},{transform:`translateY(${innerHeight-60}px)`}],{duration:d,delay:i*160,easing:"cubic-bezier(.5,0,.9,.6)",fill:"forwards"}).onfinish=()=>{
       el.textContent="💥";
       el.animate([{transform:`translateY(${innerHeight-60}px) scale(.6)`,opacity:1},{transform:`translateY(${innerHeight-60}px) scale(2.2)`,opacity:0}],{duration:500}).onfinish=()=>el.remove();
-      document.body.animate([{transform:"translate(0,0)"},{transform:"translate(-6px,3px)"},{transform:"translate(5px,-3px)"},{transform:"translate(0,0)"}],{duration:260});
+      if(!stayStill())$("board").animate([{transform:"translate(0,0)"},{transform:"translate(-6px,3px)"},{transform:"translate(5px,-3px)"},{transform:"translate(0,0)"}],{duration:260});
     };
   }
 }
