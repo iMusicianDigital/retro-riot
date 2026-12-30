@@ -2462,12 +2462,13 @@ function startRegionPick(){
 let dragState=null;
 function bindDrag(el,id){
   el.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="touch")return; /* a finger only scrolls. A short swipe ends in pointerup, like a drop */
     if(document.body.classList.contains("draw"))return;
     if(document.body.classList.contains("locked"))return;
     if(e.target.closest("button,textarea,canvas,input,select,a")&&!e.target.closest(".colTag"))return;
     dragState=window.__dbgDrag={id,el,sx:e.clientX,sy:e.clientY,started:false,ghost:null,drop:null};
     const move=ev=>{
-      if(!dragState)return;
+      if(!dragState||ev.pointerId!==e.pointerId)return;
       if(!dragState.started){
         if(Math.hypot(ev.clientX-dragState.sx,ev.clientY-dragState.sy)<7)return;
         dragState.started=true;
@@ -2487,9 +2488,11 @@ function bindDrag(el,id){
       });}
       ev.preventDefault();
     };
-    const up=()=>{
+    const up=ev=>{
+      if(ev.pointerId!==e.pointerId)return;
       document.removeEventListener("pointermove",move);
       document.removeEventListener("pointerup",up);
+      document.removeEventListener("pointercancel",up);
       if(!dragState)return;
       const st=dragState;dragState=null;
       if(st.raf)cancelAnimationFrame(st.raf);
@@ -2498,10 +2501,11 @@ function bindDrag(el,id){
       clearDropMarks();
       if(st.ghost)st.ghost.remove();
       el.classList.remove("dragging");
-      if(st.started&&st.drop)applyDrop(st.id,st.drop);
+      if(ev.type==="pointerup"&&st.started&&st.drop)applyDrop(st.id,st.drop);
     };
     document.addEventListener("pointermove",move);
     document.addEventListener("pointerup",up);
+    document.addEventListener("pointercancel",up);
   });
 }
 const colIdOf=colEl=>colEl?colEl.dataset.col:"";
