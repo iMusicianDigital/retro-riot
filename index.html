@@ -3832,9 +3832,11 @@ function bindDoodleCanvas(cv,target){
     if(dx*dx+dy*dy>=25)addStroke(target,{c:penColor,w:penWidth,t:dTool,a:start,b:cur});
     start=cur=null;
   };
-  const up=()=>{end();cv._ink=false;if(trayWaits)renderTray();};
+  const up=()=>{cv._ink=false;try{end();}finally{if(trayWaits)renderTray();}}; /* end() fails if the tool was changed during the stroke */
   src.addEventListener("pointerup",up);
   src.addEventListener("pointercancel",up);
+  /* the browser can take the pointer away without either of these, for example for its right-click menu. The pile must not wait for ever */
+  if(!isB&&cv.closest("#tray")){cv.addEventListener("lostpointercapture",up);cv.addEventListener("pointermove",e=>{if(!e.buttons)up();});}
 }
 document.querySelectorAll("#toolRow [data-tool]").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("#toolRow [data-tool]").forEach(x=>x.classList.remove("sel"));
