@@ -149,7 +149,8 @@ header .btn.small{padding:6px 11px}
 /* ---------- doodle ---------- */
 #app{position:relative}
 #doodleBoard{position:absolute;left:0;top:0;z-index:21;pointer-events:none}
-.doodleCard{position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:12px}
+/* fixed size: without it the layer takes the size of its pixels and grows on sharp screens. Saved drawings are fractions of it */
+.doodleCard{position:absolute;inset:0;width:300px;height:150px;z-index:4;pointer-events:none;border-radius:12px}
 body.draw .doodleCard{pointer-events:auto;touch-action:none;cursor:crosshair}
 body.draw{touch-action:none}
 body.draw #app{cursor:crosshair}
@@ -2317,6 +2318,10 @@ function repaintAllDoodles(){
   repaintBoardDoodles();
   document.querySelectorAll("#board .sticky").forEach(s=>repaintCardDoodles(s.dataset.id));
 }
+/* browser zoom or another screen: the next line would resize the layers and so empty them */
+(function onScale(){
+  matchMedia(`(resolution:${window.devicePixelRatio||1}dppx)`).addEventListener("change",()=>{onScale();document.querySelectorAll(".sticky").forEach(s=>repaintCardDoodles(s.dataset.id));},{once:true});
+})();
 function fitIceBar(){const bar=$("iceBar"),board=$("board");if(!bar||!board)return;const col=board.querySelector(".col");if(!col){bar.style.maxWidth="";return;}const w=col.getBoundingClientRect().width;bar.style.maxWidth=(w*2+18+34)+"px";}
 function sizeBoardCanvas(){fitIceBar();
   const area=$("app"),cv=$("doodleBoard"),tray=$("tray");
