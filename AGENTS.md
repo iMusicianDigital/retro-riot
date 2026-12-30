@@ -34,10 +34,10 @@ The board server (`server/`, a Cloudflare Worker) keeps one numbered list of enc
 
 The read-only lock:
 
-- It is saved as a `cfg_set` with `locked:true` and `ro:true`. An unlock names the lock it opens in `of`, and is ignored if that is not the current one.
+- It is saved as a `cfg_set` with `locked:true` and `ro:true`. An unlock names the lock it opens in `of`, and is ignored if that is not the current one. An unlock without `of`, as older pages send it, always counts.
 - Every page decides in `apply()`, not the server: after the lock only what `lockOk()` allows counts, which is the timer, the lock and `lock_seal`. `save()` refuses everything else on a locked board.
 - A lock from an older page has no `ro`. A new page with the board open sends `lock_seal`, which makes it strict from there on.
-- A change that gets its number after the lock does not count; its author sees it as "Not saved". If the board was unlocked again before the author is back, their waiting changes do count, except those in `WIPES`.
+- A change that gets its number after the lock does not count; its author sees it as "Not saved". If the board was unlocked again before the author is back, their waiting changes do count, except those in `WIPES`. `WIPES` also holds `tpl_custom`. After a refresh, any earlier lock of the board is enough to hold these back.
 - **These rules stay for ever.** A page without them would count the ignored changes again, even a wipe. So a plain revert of the lock (#19) is not a safe way back: fix forward, or keep `check()`, `lockOk()`, `apply()` and the version number.
 
 Wipes, which have no undo:
@@ -57,7 +57,7 @@ Known gaps, read from the code:
 
 Label the issue `risk:sync` or `risk:data` and take it through the `arch` stage when it touches: the server (messages, limits, storage, classes), the saved format or how it is read, encryption or the link format, saving the board anywhere else, a new outside service, or splitting `index.html`.
 
-Do not change these without the Architect: the block from `CFG0` to `reshow()`, which holds `check()`, `lockOk()` and `apply()` and reads every saved board; `onOp()` and `takeOut()`; `setupKey()`, `bound()`, `seal()`, `unseal()` and `frame()`.
+Do not change these without the Architect: the block from `CFG0` to `reshow()`, which holds `check()`, `lockOk()` and `apply()` and reads every saved board; the block from `roomKey` to `unframe()`, which holds the token, the encryption and the message frame; `onOp()`, `takeOut()` with `WIPES`, and `sealLock()`.
 
 Someone may keep an old tab open while others load the new version. A change to messages or the link must say what happens when both are on one board.
 
