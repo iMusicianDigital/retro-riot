@@ -2363,7 +2363,7 @@ function repaintCardDoodles(cardId){
 }
 function repaintAllDoodles(){
   repaintBoardDoodles();
-  document.querySelectorAll("#board .sticky").forEach(s=>repaintCardDoodles(s.dataset.id));
+  document.querySelectorAll(".sticky").forEach(s=>repaintCardDoodles(s.dataset.id));
 }
 /* browser zoom or another screen: the next line would resize the layers and so empty them */
 (function onScale(){
@@ -2607,12 +2607,14 @@ function applyDrop(id,drop){
   renderBoard(); renderTray();
 }
 /* ---------------- v5: private tray ---------------- */
+let trayWaits=false; /* a new layer would end the stroke someone is drawing on a private card: the pile is drawn again after it */
 function renderTray(){if(editLock){editPending=true;return;}
+  trayWaits=[...document.querySelectorAll("#trayCards .doodleCard")].some(cv=>cv._ink);if(trayWaits)return;
   const mine=Object.values(S.cards).filter(c=>!c.shared&&c.author===uid).sort(byOrd);
   const prevT=new Set([...document.querySelectorAll("#trayCards .sticky")].map(x=>x.dataset.id));
   $("trayCards").innerHTML=mine.map(c=>cardHTML(c,true)).join("");
   $("trayLabel").textContent=mine.length?`🤫 YOUR PRIVATE PILE (${mine.length}) — drag up to share`:"🤫 YOUR PRIVATE PILE — write here, drag up to share";
-  document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDrag(st,st.dataset.id);if(prevT.has(st.dataset.id))st.style.animation="none";});
+  document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDoodleCanvas(st.querySelector(".doodleCard"),st.dataset.id);repaintCardDoodles(st.dataset.id);bindDrag(st,st.dataset.id);if(prevT.has(st.dataset.id))st.style.animation="none";});
   document.querySelectorAll("#trayCards .toBoardBtn").forEach(b=>b.onclick=e=>{if(slipped(e))return;const c=S.cards[b.dataset.id];if(c)shareCard(b.dataset.id,S.cols[colOf(c)].id);});
   document.querySelectorAll("#trayCards .colTag").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(!c||!save("card_patch",{id:c.id,patch:{col:S.cols[(colOf(c)+1)%S.cols.length].id}}))return;renderTray();sfx("blip");});
   document.querySelectorAll("#trayCards .delBtn").forEach(b=>b.onclick=()=>delCard(b.dataset.id));
@@ -2978,7 +2980,7 @@ function renderBoard(){if(editLock){editPending=true;return;}
     if(expandedGroups.has(g))expandedGroups.delete(g);else expandedGroups.add(g);
     renderBoard();
   });
-  document.querySelectorAll(".sticky").forEach(st=>{
+  document.querySelectorAll("#board .sticky").forEach(st=>{
     const cid=st.dataset.id,cv=st.querySelector(".doodleCard");
     if(cv){bindDoodleCanvas(cv,cid);repaintCardDoodles(cid);}
     bindDrag(st,cid);
@@ -3810,7 +3812,7 @@ function bindDoodleCanvas(cv,target){
     if(isB&&(!free(e)||e.button>0))return;
     e.preventDefault();if(isB)e.stopPropagation();
     if(dTool==="stamp"){if(addStroke(target,{c:penColor,w:penWidth,t:"stamp",e:stampE,sz:penWidth>=7?64:40,a:pos(e)}))sfx("pop");return;}
-    drawing=true;if(!isB)cv.setPointerCapture(e.pointerId);
+    drawing=true;if(!isB){cv.setPointerCapture(e.pointerId);cv._ink=e.button<1;}
     if(dTool==="pen")pts=[pos(e)];else{start=pos(e);cur=start;}
   });
   src.addEventListener("pointermove",e=>{
@@ -3830,8 +3832,9 @@ function bindDoodleCanvas(cv,target){
     if(dx*dx+dy*dy>=25)addStroke(target,{c:penColor,w:penWidth,t:dTool,a:start,b:cur});
     start=cur=null;
   };
-  src.addEventListener("pointerup",end);
-  src.addEventListener("pointercancel",end);
+  const up=()=>{end();cv._ink=false;if(trayWaits)renderTray();};
+  src.addEventListener("pointerup",up);
+  src.addEventListener("pointercancel",up);
 }
 document.querySelectorAll("#toolRow [data-tool]").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("#toolRow [data-tool]").forEach(x=>x.classList.remove("sel"));
