@@ -1741,6 +1741,7 @@ function removeVote(id){const c=S.cards[id];if(!c)return;if(locked())return;setM
 
 /* ---------------- actions ---------------- */
 const hidFromMe=c=>!!c.hid&&c.author!==uid;
+const inkHid=target=>!!S.cards[target]&&hidFromMe(S.cards[target]); /* the drawing on a hidden card is hidden too. "board" is never a card */
 function cardToAction(id,done){
   const c=S.cards[id];if(!c)return;
   if(hidFromMe(c)){toast("🙈 This card is hidden until its author reveals it.");return;}
@@ -2308,8 +2309,9 @@ $("doodleClear").onclick=()=>{
 };
 function lastStrokeTarget(){
   if(S.doodles.board.length)return "board";
+  const shown=c=>!!c&&!hidFromMe(c)&&(c.shared||c.author===uid); /* not hidden, and not in someone else's private pile */
   let best=null,bestTs=-1;
-  for(const [cid,arr] of Object.entries(S.doodles.cards)) if(arr.length&&arr[arr.length-1].ts>bestTs){best=cid;bestTs=arr[arr.length-1].ts;}
+  for(const [cid,arr] of Object.entries(S.doodles.cards)) if(shown(S.cards[cid])&&arr.length&&arr[arr.length-1].ts>bestTs){best=cid;bestTs=arr[arr.length-1].ts;}
   return best;
 }
 function undoStroke(target){
@@ -2320,6 +2322,7 @@ function undoStroke(target){
 }
 const dec4=p=>p.map(v=>Math.round(v*1e4)/1e4); /* fine enough to look the same, and long drawings stay small */
 function addStroke(target,stroke){
+  if(inkHid(target))return false;
   stroke={id:nid("s"),ts:sNow(),...stroke};
   if(stroke.pts)stroke.pts=stroke.pts.map(dec4);if(stroke.a)stroke.a=dec4(stroke.a);if(stroke.b)stroke.b=dec4(stroke.b);
   if(save("doodle",{target,stroke})){drawStrokeOn(target,stroke);return true;}
@@ -2341,7 +2344,7 @@ function ctxSetup(cv){
   return ctx;
 }
 function drawStrokeOn(target,stroke){
-  const cv=canvasFor(target);if(!cv)return;
+  const cv=canvasFor(target);if(!cv||inkHid(target))return;
   const ctx=ctxSetup(cv),w=cv.clientWidth,h=cv.clientHeight;
   if(stroke.t){drawShape(ctx,stroke,w,h);return;}
   ctx.strokeStyle=stroke.c;ctx.lineWidth=stroke.w;
@@ -2940,7 +2943,9 @@ function groupRuns(list){
   }
   return runs;
 }
-function renderBoard(){if(editLock){editPending=true;return;}
+/* while someone types, the board waits with drawing itself again. A card hidden meanwhile must not: only that one is replaced */
+function hideNow(){document.querySelectorAll("#board .sticky").forEach(st=>{const c=S.cards[st.dataset.id];if(!c||!hidFromMe(c))return;if(!st.querySelector(".hidTxt"))st.outerHTML=cardHTML(c);repaintCardDoodles(c.id);});}
+function renderBoard(){if(editLock){editPending=true;hideNow();return;}
   const prevIds=new Set([...document.querySelectorAll("#board .sticky")].map(x=>x.dataset.id)),sY=window.scrollY,sX=window.scrollX,bSL=$("board").scrollLeft,bST=$("board").scrollTop;const scs=[...document.querySelectorAll("#board .col,#board .cards")].map(x=>[x.scrollTop]);
   const tpl=curTpl();
   const byCol=tpl.cols.map(()=>[]);
@@ -2995,11 +3000,11 @@ const tintFor=id=>{id=String(id||"?");let h=7;for(const ch of id)h=(h*33+ch.char
 function cardHTML(c,tray){
   const mineN=vN(c.votes[uid]),n=shownVotes(c),mine=mineN>0,own=c.author===uid,anonHide=!!S.cfg.anon&&!own,id=esc(c.id),ci=colOf(c);
   const rx=c.reactions||{};
-  const L=c.text.length, lc=L>140?"lenL":L>60?"lenM":"lenS";
+  const L=hidFromMe(c)?0:c.text.length, lc=L>140?"lenL":L>60?"lenM":"lenS";
   const chips=tray?"":Object.entries(rx).filter(([,m])=>Object.keys(m).length).map(([e,m])=>
     `<button class="rxChip ${m[uid]?"mine":""}" data-id="${id}" data-e="${esc(e)}">${esc(e)} ${Object.keys(m).length}</button>`).join("");
   const cols=curTpl().cols;
-  return `<div class="sticky a${ci%6} ${lc} tg${+c.tag||0}" data-id="${id}" data-own="${own?1:0}" style="--rot:${rotFor(c.id)}deg;background:${anonHide?tintFor(c.id):tintFor(c.author)}">
+  return `<div class="sticky a${ci%6} ${lc} tg${hidFromMe(c)?0:+c.tag||0}" data-id="${id}" data-own="${own?1:0}" style="--rot:${rotFor(c.id)}deg;background:${anonHide?tintFor(c.id):tintFor(c.author)}">
     ${tray?`<button class="colTag k${ci}" data-id="${id}" title="Lands in this column — click to change">🏷 ${esc(cols[ci]||"?")}</button>`:""}
     ${(c.hid&&!own)?`<div class="txt hidTxt" title="Hidden by its author">Hidden card, hidden card, hidden card</div>`:`<div class="txt">${c.hid?`<span class="hidBadge" title="Only you can read this until you reveal it">🙈 hidden</span>`:""}${esc(c.text)}</div>`}
     ${c.img&&!(c.hid&&!own)?`<img class="cimg" src="${esc(c.img)}" alt="">`:""}
@@ -3811,6 +3816,7 @@ function bindDoodleCanvas(cv,target){
     if(!document.body.classList.contains("draw"))return;
     if(isB&&(!free(e)||e.button>0))return;
     e.preventDefault();if(isB)e.stopPropagation();
+    if(inkHid(target)){toast("🙈 This card is hidden until its author reveals it.");return;}
     if(dTool==="stamp"){if(addStroke(target,{c:penColor,w:penWidth,t:"stamp",e:stampE,sz:penWidth>=7?64:40,a:pos(e)}))sfx("pop");return;}
     drawing=true;if(!isB){cv.setPointerCapture(e.pointerId);cv._ink=e.button<1;}
     if(dTool==="pen")pts=[pos(e)];else{start=pos(e);cur=start;}
