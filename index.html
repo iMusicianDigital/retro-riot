@@ -167,7 +167,7 @@ body.draw #toolbar{transform:translateX(-50%) translateY(0);visibility:visible}
 .modalBack{position:fixed;inset:0;background:rgba(34,29,26,.5);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:500;padding:16px}
 .modalBack.show{display:flex}
 #fontModal{z-index:600}
-.modal{background:#fffdf6;border:3px solid var(--ink);border-radius:20px;padding:26px;max-width:460px;width:100%;text-align:center;box-shadow:10px 10px 0 var(--ink)}
+.modal{background:#fffdf6;border:3px solid var(--ink);border-radius:20px;padding:26px;max-width:460px;width:100%;text-align:center;box-shadow:10px 10px 0 var(--ink);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:120px}
 .gameModal h3{font-family:var(--disp);font-size:22px;margin:2px 0 8px;letter-spacing:.5px}
 .gmHint{font-size:12.5px;color:var(--muted);font-weight:700;margin:6px 0}
 .gmRow{display:flex;gap:10px;justify-content:center;margin-top:12px;align-items:center}
@@ -183,18 +183,18 @@ body.draw #toolbar{transform:translateX(-50%) translateY(0);visibility:visible}
 .tttCell{width:86px;height:86px;font-size:44px;line-height:1;background:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:3px 3px 0 var(--ink)}
 .tttCell:hover{background:var(--yel)}
 #gmBoard{margin:8px 0;display:none}
-.c4Grid{display:grid;grid-template-columns:repeat(7,46px);gap:6px;justify-content:center;background:#2f2bb5;padding:10px;border:3px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);width:max-content;margin:0 auto}
-.c4Cell{width:46px;height:46px;border-radius:50%;background:#fffdf6;border:3px solid var(--ink);padding:0}
+.c4Grid{--c:min(46px,(100vw - 152px)/7);display:grid;grid-template-columns:repeat(7,var(--c));gap:6px;justify-content:center;background:#2f2bb5;padding:10px;border:3px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);width:max-content;margin:0 auto}
+.c4Cell{width:var(--c);height:var(--c);border-radius:50%;background:#fffdf6;border:3px solid var(--ink);padding:0}
 .c4Cell.p0{background:#ef4444}.c4Cell.p1{background:#facc15}.c4Cell.win{outline:4px solid #fff;outline-offset:1px}
 .c4Col:hover .c4Cell:not(.p0):not(.p1){background:#e9e4ff}
 .rpsRow{display:flex;gap:10px;justify-content:center;margin:10px 0}
 .rpsBtn{font-size:44px;line-height:1;width:92px;height:92px;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink)}
 .rpsBtn:hover:not(:disabled){background:var(--yel)}.rpsBtn:disabled{opacity:.45}.rpsBtn.sel{background:var(--yel);outline:4px solid var(--ink)}
 .rpsReveal{font-size:48px;margin:6px 0}.rpsLog{font-size:13px;opacity:.75}
-.memGrid{display:grid;grid-template-columns:repeat(4,74px);gap:8px;justify-content:center}
-.memCard{width:74px;height:74px;font-size:36px;line-height:1;background:var(--pur);color:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:3px 3px 0 var(--ink)}
+.memGrid{--m:min(74px,(100vw - 118px)/4);display:grid;grid-template-columns:repeat(4,var(--m));gap:8px;justify-content:center}
+.memCard{width:var(--m);height:var(--m);font-size:36px;line-height:1;background:var(--pur);color:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:3px 3px 0 var(--ink)}
 .memCard.up{background:#fff;color:var(--ink)}.memCard.done{background:#bbf7d0;color:var(--ink);box-shadow:none;opacity:.8}
-.sketchModal{max-width:600px;max-height:94vh;overflow-y:auto}
+.sketchModal{max-width:600px}
 #skCanvas{border:3px solid var(--ink);border-radius:12px;background:#fff;max-width:100%;touch-action:none;display:block;margin:0 auto}
 #skPrompt{font-family:var(--disp);font-size:18px;margin:4px 0 8px;min-height:22px}
 #skFeed{max-height:110px;overflow:auto;font-size:13px;font-weight:700;text-align:left;margin-top:8px;border-top:2px dashed var(--muted);padding-top:6px}
@@ -207,9 +207,9 @@ body.draw #toolbar{transform:translateX(-50%) translateY(0);visibility:visible}
 .skSz{border:2px solid var(--ink);border-radius:8px;background:#fff;font-size:11px;font-weight:700;padding:3px 7px;cursor:pointer}
 .skSz.sel{background:var(--yel)}
 .skChoice{margin:2px 4px}
-#skGuessInput{flex:1;padding:9px 12px;border:3px solid var(--ink);border-radius:10px;font-size:14px;background:#fff}
+#skGuessInput{flex:1;min-width:0;padding:9px 12px;border:3px solid var(--ink);border-radius:10px;font-size:14px;background:#fff}
 .modal h2{margin-bottom:12px;font-family:var(--disp);font-size:17px;font-weight:400}
-#wheelCanvas{width:340px;height:340px;max-width:100%;cursor:pointer}
+#wheelCanvas{width:340px;height:auto;aspect-ratio:1;max-width:100%;cursor:pointer}
 #wheelStage{position:relative;display:inline-block;max-width:100%}
 #wheelWinner{position:absolute;inset:8% 6%;display:none;flex-direction:column;align-items:center;justify-content:center;border:4px solid var(--ink);border-radius:22px;box-shadow:6px 6px 0 var(--ink);text-align:center;padding:12px;cursor:pointer;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
 #wheelWinner.show{display:flex}
@@ -226,6 +226,9 @@ body.draw #toolbar{transform:translateX(-50%) translateY(0);visibility:visible}
 #wheelResult{margin-top:12px;font-size:15px;display:flex;flex-direction:column;gap:5px}
 #wheelResult .pos b{color:var(--pink)}
 .modal .closeRow{margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+/* the buttons stay in view while the rest of a dialog scrolls. 26px is the padding of .modal */
+.modal>.closeRow:last-child,.modal>.row:last-child,.modal>.gmRow:last-child,#shotResult>.closeRow{position:sticky;bottom:-26px;z-index:5;background:#fffdf6;margin-inline:-26px;padding-inline:26px;margin-bottom:-26px;padding-bottom:26px;box-shadow:0 -8px 0 #fffdf6}
+#ynModal .btn:focus{outline:4px solid var(--blu);outline-offset:3px}
 #inviteLink{width:100%;margin-top:12px;padding:10px;border:3px solid var(--ink);border-radius:10px;font-size:13px;background:#fff}
 #shotImg{max-width:100%;border-radius:12px;border:3px solid var(--ink);margin-top:12px;box-shadow:4px 4px 0 var(--ink)}
 
@@ -260,6 +263,7 @@ body.dragActive,body.dragActive *{user-select:none!important;-webkit-user-select
 .cdesc{font-size:12px;color:var(--muted);margin:2px 2px 8px;font-weight:600}
 #topicBar{display:none;text-align:center;margin:8px 70px 0 14px}
 #topicBar span{display:inline-block;background:var(--yel);border:3px solid var(--ink);border-radius:999px;padding:4px 16px;font-weight:800;box-shadow:3px 3px 0 var(--ink);font-size:14px}
+#topicBar,#orderStrip,.whoRow{overflow-wrap:anywhere} /* a long word must not make the page wider than a phone */
 body.locked #lockBanner{display:block}
 #lockBanner{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:60;background:var(--ink);color:#fff;border-radius:999px;padding:6px 16px;font-weight:800;font-size:13px}
 body.locked .toAction,body.locked .voteBtn,body.locked .voteMinus,body.locked .delBtn,body.locked .toBoardBtn,body.locked .tagBtn,body.locked .hidBtn,body.locked .imgBtn{opacity:.4;pointer-events:none}
@@ -380,7 +384,7 @@ body{padding-bottom:0}
 #fxMenu .fxOpt{display:flex;align-items:center;gap:9px;background:#fff;border:2.5px solid var(--ink);border-radius:10px;padding:7px 12px;font-weight:800;font-size:13.5px;box-shadow:2px 2px 0 var(--ink);color:var(--ink)}
 #fxMenu .fxOpt:hover{background:var(--yel)}
 #fxMenu .fxOpt.cur{background:var(--grn)}
-#fxMenu{max-height:80vh;overflow:auto;width:352px;max-width:calc(100vw - 16px)}
+#fxMenu{max-height:80vh;overflow:auto;overscroll-behavior:contain;width:352px;max-width:calc(100vw - 16px)}
 #fxTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:4px}
 #fxTabs .fxTab{display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff;border:2.5px solid var(--ink);border-radius:10px;padding:9px 2px 8px;font-size:10.5px;font-weight:800;color:var(--ink);box-shadow:2px 2px 0 var(--ink);text-transform:uppercase;letter-spacing:.4px;cursor:pointer}
 #fxTabs .fxTab span{font-size:19px;line-height:1}
@@ -567,7 +571,6 @@ header>.btn.iconBig svg{width:24px;height:24px}
     <span class="pill" id="netPill" title="Connection status"><span id="netDot"></span><span id="netTxt" role="status" style="min-width:3.6em">connecting…</span></span>
     <div id="who"></div>
     <button class="btn secondary" id="fbBtn" title="Pin comments on the design and send them back">📌 Feedback</button>
-    <div id="fxMenu"></div>
     <div id="whoPop">
       <h3>🎪 On this board</h3>
       <div id="whoList"></div>
@@ -610,6 +613,7 @@ header>.btn.iconBig svg{width:24px;height:24px}
     </div>
   </div>
 
+  <div id="fxMenu"></div>
   <div id="fxLayer"></div>
 <div id="fbBar">
   <span>📌 Feedback mode — click anything to pin a comment</span>
@@ -709,7 +713,7 @@ header>.btn.iconBig svg{width:24px;height:24px}
     <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Tap one to use it now, tick the 🎡 boxes to choose what's on the wheel, then spin for the template of the day.</p>
     <div id="tplPickList"></div>
     <div style="text-align:center;margin-top:12px">
-      <canvas id="tplWheelCanvas" width="600" height="600" style="width:260px;height:260px;max-width:100%"></canvas>
+      <canvas id="tplWheelCanvas" width="600" height="600" style="width:260px;aspect-ratio:1;max-width:100%"></canvas>
       <div id="tplSpinResult" style="margin-top:8px"></div>
     </div>
     <div class="row" style="justify-content:center;gap:10px;margin-top:12px">
@@ -1526,12 +1530,12 @@ $("cfgLock").onchange=cfgGuard(()=>{
 /* ready check */
 function renderReady(){
   const m=$("readyModal");
-  if(!readyRun){m.classList.remove("show");return;}
+  if(!readyRun||readyRun.off){m.classList.remove("show");return;}
   const ids=Object.keys(people),asker=readyRun.asker===uid,n=ids.filter(id=>readyRun.yes.has(id)||(id===readyRun.asker)).length;
   $("readyTitle").textContent=asker?"✋ Ready check":"✋ "+(((people[readyRun.asker]||{}).name)||"The facilitator")+" asks: ready to continue?";
   $("readyBody").innerHTML=`<p style="font-weight:800;font-size:18px">${n} of ${ids.length} ready</p><p>${ids.map(id=>`${readyRun.yes.has(id)||id===readyRun.asker?"✅":"⏳"} ${esc((people[id]||{}).name||"?")}`).join("<br>")}</p>`;
-  $("readyBtns").innerHTML=asker?`<button class="btn secondary" id="readyClose">Close</button>`:`<button class="btn" id="readyYes" ${readyRun.me?"disabled":""}>${readyRun.me?"Ready ✓":"I'm ready ✓"}</button>`;
-  if($("readyClose"))$("readyClose").onclick=()=>{send("ready_end",{});readyRun=null;renderReady();};
+  $("readyBtns").innerHTML=(asker?"":`<button class="btn" id="readyYes" ${readyRun.me?"disabled":""}>${readyRun.me?"Ready ✓":"I'm ready ✓"}</button>`)+`<button class="btn secondary" id="readyClose">Close</button>`;
+  $("readyClose").onclick=()=>{if(asker){send("ready_end",{});readyRun=null;}else readyRun.off=true;renderReady();};
   if($("readyYes"))$("readyYes").onclick=()=>{readyRun.me=true;readyRun.yes.add(uid);send("ready_yes",{id:readyRun.id,voter:uid});renderReady();sfx("pop");};
   m.classList.add("show");
 }
@@ -2033,6 +2037,26 @@ document.addEventListener("keydown",e=>{
   else if(e.key==="Escape")$("ynCancel").click();
   else if(e.key==="Tab"&&(at===document.body||$("ynModal").contains(at))){e.preventDefault();$(at===$("ynCancel")?"ynOk":"ynCancel").focus();}
 });
+
+/* ---------------- Escape closes the top dialog, one per key press ----------------
+   It presses the last button, which in every dialog only closes it. On window, so it comes before all other key handlers */
+window.addEventListener("keydown",e=>{
+  if(e.key!=="Escape"||e.isComposing)return;
+  let m=null,z=0;for(const x of document.querySelectorAll(".modalBack.show")){const n=+getComputedStyle(x).zIndex;if(n>=z){m=x;z=n;}}
+  if(!m)return;
+  const ac=$("emojiAC"),who=$("whoPop");let close;
+  if(ac.style.display==="block")close=()=>{ac.style.display="none";};
+  else if($("emojiPop").style.display==="block")close=()=>$("emojiFab").click();
+  else if(who.classList.contains("show"))close=()=>who.classList.remove("show");
+  else if(z<9000&&$("tourCard").style.display==="block")close=__tour.stop; /* the tour is in front of most dialogs */
+  else if(m.id==="ynModal")return; /* has its own keys */
+  else if(m.id==="lostModal")close=()=>m.classList.remove("show"); /* its button throws the list away */
+  else close=()=>{
+    if(m.id==="cfgModal"){const id=document.activeElement.id;if(id in cfgShown)cfgShown[id]=$(id).value;fillCfg();} /* hiding a half-typed field would save it */
+    [...m.querySelectorAll("button")].pop().click();
+  };
+  e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)close();
+},true);
 
 /* ---------------- templates ---------------- */
 function wheelSound(dur){
@@ -2648,7 +2672,15 @@ function fxLabel(){return (FXKINDS[myFx]||FXKINDS.confetti).split(" ")[0];}
 function renderFxBtn(){$("confettiBtn").querySelector(".fxIcon").textContent=fxLabel();}
 let fxTab=null;
 function fxTabOf(k){return (FXTABS.find(t=>t[3].some(([kk])=>kk===k))||FXTABS[0])[0];}
-function openFxMenu(){fxTab=null;renderFxMenu();const m=$("fxMenu"),r=$("confettiBtn").getBoundingClientRect();m.classList.add("show");m.style.top=(r.bottom+10)+"px";m.style.left=Math.max(8,Math.min(r.left+r.width/2-m.offsetWidth/2,innerWidth-m.offsetWidth-8))+"px";}
+function openFxMenu(){fxTab=null;$("fxMenu").classList.add("show");renderFxMenu();}
+/* below the button if it fits there, else above it, else where there is more room */
+function placeFxMenu(){
+  const m=$("fxMenu"),r=$("confettiBtn").getBoundingClientRect(),below=innerHeight-r.bottom-18,above=r.top-18;
+  m.style.maxHeight="";const h=m.offsetHeight,up=h>below&&above>below;
+  if(h>(up?above:below))m.style.maxHeight=(up?above:below)+"px";
+  m.style.top=up?"auto":(r.bottom+10)+"px";m.style.bottom=up?(innerHeight-r.top+10)+"px":"auto";
+  m.style.left=Math.max(8,Math.min(r.left+r.width/2-m.offsetWidth/2,innerWidth-m.offsetWidth-8))+"px";
+}
 function renderFxMenu(){
   const tab=FXTABS.find(t=>t[0]===(fxTab||fxTabOf(myFx)))||FXTABS[0];
   $("fxMenu").innerHTML=`<div id="fxTabs">${FXTABS.map(t=>`<button class="fxTab ${t[0]===tab[0]?"on":""}" data-tab="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join("")}</div>`
@@ -2656,8 +2688,10 @@ function renderFxMenu(){
     +`<button class="fxOpt sweep" data-fx="__sweep">🧹 Sweep the floor</button><div class="fxHint">Pick one, then click the button to fire it for everyone</div>`;
   document.querySelectorAll("#fxTabs .fxTab").forEach(b=>b.onclick=e=>{e.stopPropagation();fxTab=b.dataset.tab;renderFxMenu();sfx("blip");});
   document.querySelectorAll(".fxOpt").forEach(b=>b.onclick=e=>{e.stopPropagation();$("fxMenu").classList.remove("show");if(b.dataset.fx==="__sweep"){sweepPile();return;}tryFireFx(b.dataset.fx);});
+  placeFxMenu();
 }
-$("confettiBtn").addEventListener("contextmenu",e=>{e.preventDefault();e.stopPropagation();if($("fxMenu").classList.contains("show"))$("fxMenu").classList.remove("show");else openFxMenu();});
+/* "open": the long press opened it, and the browser may send this event for the same press */
+$("confettiBtn").addEventListener("contextmenu",e=>{e.preventDefault();e.stopPropagation();if($("fxMenu").classList.contains("show")&&fxPressT!=="open")$("fxMenu").classList.remove("show");else openFxMenu();});
 let fxPressT=null;
 $("confettiBtn").addEventListener("pointerdown",()=>{fxPressT=setTimeout(()=>{fxPressT="open";openFxMenu();},500);});
 $("confettiBtn").addEventListener("pointerup",()=>{if(fxPressT!=="open")clearTimeout(fxPressT);});
@@ -3033,6 +3067,7 @@ function fitLayout(){
   }
 }
 addEventListener("resize",fitLayout);
+addEventListener("resize",()=>{if($("fxMenu").classList.contains("show"))placeFxMenu();}); /* after fitLayout, which moves its button */
 function renderAll(){onCfgUI();renderPeople();renderBoard();renderTray();renderActions();renderOrder();renderIce();renderFont();renderImages();if($("musicSel").value!==S.music)musicApply(S.music);tickTimer();fitPad();fitLayout();}
 
 /* ---------------- v10: emoji picker + ":" autocomplete ---------------- */
@@ -4097,7 +4132,7 @@ function onGameInvite(m){
   $("gameInvBack").classList.add("show");sfx("tada");
 }
 $("gameAccept").onclick=()=>{if(!gInvite)return;const gi=gInvite;setGInvite(null);send("game_accept",{game:gi.game,to:gi.to});startGame(gi.game,gi.to,"p2");$("gameInvBack").classList.remove("show");};
-$("gameDecline").onclick=()=>{if(!gInvite)return;send("game_decline",{game:gInvite.game,to:gInvite.to});$("gameInvBack").classList.remove("show");setGInvite(null);};
+$("gameDecline").onclick=()=>{if(gInvite)send("game_decline",{game:gInvite.game,to:gInvite.to});$("gameInvBack").classList.remove("show");setGInvite(null);};
 
 function startGame(game,opp,role){
   if(SK){$("sketchBack").classList.remove("show");if(uid===SK.drawer){skDeadR=SK.r;sendRetried("sketch_end",{});SK=null;}else{SK.silent=true;skLeft=true;}}
