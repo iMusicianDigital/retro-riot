@@ -1380,7 +1380,7 @@ function fillTplEditor(i){
   $("tplCols").innerHTML=t.cols.map((c,k)=>colRowHTML(c,"",S.cols[k]&&S.cols[k].id)).join(""); /* cards stay in the first, second... column */
   bindTplRows();
 }
-$("editTplBtn").onclick=()=>{if(!needFac())return;tplBase=S.layout;
+$("editTplBtn").onclick=()=>{if(!needFac()||!notLocked())return;tplBase=S.layout;
   $("tplStartSel").innerHTML=TEMPLATES.map((t,i)=>`<option value="${i}" ${(!S.custom&&S.tpl===t.id)?"selected":""}>${esc(t.name)}</option>`).join("");
   const t=curTpl();
   $("tplNameInput").value=t.name;
@@ -1403,7 +1403,7 @@ $("tplAddCol").onclick=()=>{
 };
 $("tplCancel").onclick=()=>$("tplModal").classList.remove("show");
 $("tplSave").onclick=()=>{
-  if(!needLive())return;
+  if(!notLocked()||!needLive())return;
   const rows=[...document.querySelectorAll("#tplModal .colRow")].map(r=>({id:r.dataset.o||nid("k"),name:r.querySelector(".colName").value.trim(),desc:r.querySelector(".colDesc").value.trim()})).filter(x=>x.name).slice(0,5);
   if(!rows.length){toast("Need at least one column.");return;}
   if(tplBase!==S.layout){toast("⚠️ Someone else changed the columns while you were editing. Press Cancel and open Edit again.");return;}
@@ -1415,6 +1415,8 @@ $("tplSave").onclick=()=>{
 /* ---------------- v43: retro settings, facilitator tools, export, card extras ---------------- */
 let readyRun=null;
 function locked(){return !!S.cfg.locked;}
+/* ask this at the moment of the action: the lock can arrive while a dialog is open */
+function notLocked(){if(!locked())return true;toast("🔒 The retro is read-only right now.");return false;}
 /* someone who just joined waits a little before calling the facilitator away: a refresh is not leaving */
 function isFac(){return !S.cfg.facOnly||S.cfg.fac===uid||(!people[S.cfg.fac]&&performance.now()-readyAt>30000);}
 function needFac(){if(isFac())return true;toast("🎛️ Only the facilitator ("+((people[S.cfg.fac]||{}).name||"?")+") can do that.");sfx("blip");return false;}
@@ -1603,7 +1605,7 @@ $("iceBtn").onclick=()=>{
 };
 $("iceInput").addEventListener("keydown",e=>{
   if(e.key!=="Enter")return;
-  const t=$("iceInput").value.trim(); if(!t)return;
+  const t=$("iceInput").value.trim(); if(!t||!notLocked())return;
   save("ice_answer",{a:{id:nid("ia"),author:uid,text:t.slice(0,90),ts:sNow()}});
   $("iceInput").value="";renderIce();sfx("pop");
 });
@@ -1656,7 +1658,7 @@ function cardToAction(id,done){
   if(hidFromMe(c)){toast("🙈 This card is hidden until its author reveals it.");return;}
   if(c.hid){
     if(locked()){toast("🔒 The retro is read-only right now.");return;}
-    askYN("This will reveal your hidden card to everyone. Turn it into an action item?",()=>{if(locked()){toast("🔒 The retro is read-only right now.");return;}patchCard(id,{hid:false});cardToAction(id,done);},true);
+    askYN("This will reveal your hidden card to everyone. Turn it into an action item?",()=>{if(locked()){toast("🔒 The retro is read-only right now.");return;}patchCard(id,{hid:false});cardToAction(id,done);});
     return;
   }
   const action={id:nid("a"),text:c.text,author:c.author,authorName:c.authorName||"",col:S.cols[colOf(c)].id,owner:"Team",due:"",done:false};
@@ -1756,13 +1758,11 @@ function renderTplPick(){
       <button class="tplUse" data-i="${i}"><b>${esc(t.name)}</b><span>${t.cols.map(esc).join(" · ")}</span></button>
     </div>`).join("");
   document.querySelectorAll("#tplPickList .tplIn input").forEach(cb=>cb.onchange=()=>{
+    if(!notLocked()){cb.checked=!cb.checked;return;}
     save("tpl_pool",{tpl:TEMPLATES[+cb.dataset.i].id,on:cb.checked});sfx("blip");redrawTplWheel();
   });
   document.querySelectorAll("#tplPickList .tplUse").forEach(b=>b.onclick=()=>{
-    const i=+b.dataset.i;
-    const go=()=>{if(applyTemplateIdx(i))$("tplPickModal").classList.remove("show");};
-    if(Object.keys(S.cards).length)askYN("Switching template clears all cards on the board. Continue?",go);
-    else go();
+    pickTpl(+b.dataset.i,()=>$("tplPickModal").classList.remove("show"));
   });
   paintLive(liveOff);
 }
@@ -1776,17 +1776,24 @@ function redrawTplWheel(){
   $("tplSpinResult").innerHTML=segs.length?"":`<span class="pos">Tick at least one 🎡 box to put templates on the wheel.</span>`;
   $("tplSpinBtn").style.display="";
 }
+/* the question names what "template_set" deletes in apply() */
+function pickTpl(i,done){
+  if(!notLocked())return;
+  const go=()=>{if(applyTemplateIdx(i))done();};
+  if(Object.keys(S.cards).length||S.doodles.board.length||S.order.length||S.custom)askYN("Switching template deletes this for everyone: all cards, also the ones in private piles, with their votes, reactions and pictures, all doodles, any changes to the columns, and who already had a turn on the Wheel of People. Continue?",go);
+  else go();
+}
 function applyTemplateIdx(i){
-  if(!needLive())return false;
+  if(!notLocked()||!needLive())return false;
   const t=TEMPLATES[i];
   save("template_set",{columns:newCols(t),name:t.name,tpl:t.id,byName:myName});renderAll();return true;
 }
-$("tplPickBtn").onclick=()=>{if(!needFac())return;renderTplPick();drawWheel(includedTplIdx().map(i=>({id:i,name:TEMPLATES[i].name})),0,"tplWheelCanvas");$("tplSpinResult").innerHTML="";$("tplSpinBtn").style.display="";$("tplPickModal").classList.add("show");};
+$("tplPickBtn").onclick=()=>{if(!needFac()||!notLocked())return;renderTplPick();drawWheel(includedTplIdx().map(i=>({id:i,name:TEMPLATES[i].name})),0,"tplWheelCanvas");$("tplSpinResult").innerHTML="";$("tplSpinBtn").style.display="";$("tplPickModal").classList.add("show");};
 $("tplPickClose").onclick=()=>$("tplPickModal").classList.remove("show");
 let tplSpinning=false;
 let lastTplPick=null;
 $("tplSpinBtn").onclick=()=>{
-  if(tplSpinning)return;
+  if(tplSpinning||!notLocked())return;
   const inc=includedTplIdx();
   if(!inc.length){toast("No templates on the wheel — tick at least one 🎡 box!");return;}
   const pick=inc[Math.floor(Math.random()*inc.length)];animateTplSpin(pick);send("tpl_spin",{tpl:TEMPLATES[pick].id});
@@ -1814,7 +1821,7 @@ function animateTplSpin(idx){
           <button class="btn secondary" id="tplSpinAgain">🎲 Lucky spin</button>
         </div>`;
       paintLive(liveOff);
-      $("tplUsePick").onclick=()=>{const go=()=>{if(!applyTemplateIdx(lastTplPick))return;fireConfetti();$("tplPickModal").classList.remove("show");};if(Object.keys(S.cards).length)askYN("Switching template clears all cards on the board. Continue?",go);else go();};
+      $("tplUsePick").onclick=()=>pickTpl(lastTplPick,()=>{fireConfetti();$("tplPickModal").classList.remove("show");});
       $("tplSpinAgain").onclick=()=>$("tplSpinBtn").onclick();
     }
   })(performance.now());
@@ -1926,21 +1933,21 @@ $("fbCopyBtn").onclick=async()=>{
 };
 
 /* ---------------- v6: in-design confirm modal ---------------- */
-let ynCb=null,ynCareful=false;
-/* careful: a held Enter does not answer, and Enter on Nope means no */
-function askYN(text,cb,careful){
-  $("ynText").textContent=text;ynCb=cb;ynCareful=!!careful;
+let ynCb=null;
+/* Nope is selected first. The browser presses the selected button on Enter and Space; a held key gives no second answer */
+function askYN(text,cb){
+  $("ynText").textContent=text;ynCb=cb;
   $("ynModal").classList.add("show");
-  $("ynOk").focus();
+  $("ynCancel").focus();
 }
 $("ynOk").onclick=()=>{$("ynModal").classList.remove("show");const cb=ynCb;ynCb=null;cb&&cb();};
 $("ynCancel").onclick=()=>{$("ynModal").classList.remove("show");ynCb=null;};
 document.addEventListener("keydown",e=>{
   if(!$("ynModal").classList.contains("show"))return;
-  if(ynCareful&&e.key==="Enter"&&e.repeat){e.preventDefault();return;}
-  if(ynCareful&&e.key==="Enter"&&document.activeElement===$("ynCancel"))return;
-  if(e.key==="Enter"){e.preventDefault();$("ynOk").click();}
-  else if(e.key==="Escape"){$("ynCancel").click();}
+  const at=document.activeElement;
+  if(e.repeat&&["Enter"," ","Escape"].includes(e.key))e.preventDefault();
+  else if(e.key==="Escape")$("ynCancel").click();
+  else if(e.key==="Tab"&&(at===document.body||$("ynModal").contains(at))){e.preventDefault();$(at===$("ynCancel")?"ynOk":"ynCancel").focus();}
 });
 
 /* ---------------- templates ---------------- */
@@ -2178,13 +2185,14 @@ document.querySelectorAll("#toolbar .tbtn[data-w]").forEach(b=>b.onclick=()=>{
   b.classList.add("sel");penWidth=parseInt(b.dataset.w,10);
 });
 $("doodleUndo").onclick=()=>{
+  if(!notLocked())return;
   const t=lastStrokeTarget(); if(!t)return;
   undoStroke(t);
 };
 $("doodleClear").onclick=()=>{
-  if(!needLive())return;
+  if(!notLocked()||!needLive())return;
   askYN("Clear all doodles for everyone?",()=>{
-    if(!needLive())return;
+    if(!notLocked()||!needLive())return;
     save("doodle_clear",{}); repaintAllDoodles();
   });
 };
@@ -2495,7 +2503,7 @@ const FONTS={"Patrick Hand":"'Patrick Hand',cursive","Caveat":"'Caveat',cursive"
 function renderFont(){
   document.body.style.setProperty("--handFont",FONTS[Object.hasOwn(FONTS,S.font)?S.font:"Patrick Hand"]);
   $("fontList").innerHTML=Object.entries(FONTS).map(([n,v])=>`<button class="btn secondary small fontOpt" data-f="${n}" style="font-family:${v};font-size:18px;${S.font===n?"background:var(--yel)":""}">${n}</button>`).join("");
-  document.querySelectorAll(".fontOpt").forEach(b=>b.onclick=()=>{save("font_set",{font:b.dataset.f});renderFont();sfx("blip");});
+  document.querySelectorAll(".fontOpt").forEach(b=>b.onclick=()=>{if(!notLocked())return;save("font_set",{font:b.dataset.f});renderFont();sfx("blip");});
 }
 $("fontBtn").onclick=()=>{renderFont();$("fontModal").classList.add("show");};
 
