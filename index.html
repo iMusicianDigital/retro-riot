@@ -511,6 +511,20 @@ header>.btn.iconBig svg{width:24px;height:24px}
 /* v37: private pile stays in creation order, Share always visible */
 #trayCards .sticky .meta{flex-wrap:wrap;row-gap:4px}
 #trayCards .toBoardBtn{flex:0 0 auto;white-space:nowrap;display:inline-block;visibility:visible}
+/* the height of the pile sets the size of its cards: --g is what the card area is taller than at the lowest height (--row0), full size at 90px */
+#tray{height:256px} /* until someone drags the edge */
+#trayRow{container-type:size}
+#trayInWrap,#trayCards{align-self:stretch}
+#trayInput{line-height:1.35}
+#trayCards{--g:clamp(0px,100cqh - var(--row0,159px),90px);min-height:0;padding-bottom:8px}
+#trayCards .sticky{width:calc(185px + var(--g)*.555)}
+#trayCards .sticky.lenS .txt{font-size:calc(16px + var(--g)*.1)}
+#trayCards .sticky.lenM .txt{font-size:calc(16px + var(--g)*.0334)}
+/* cuts the drawing layer off at the edge of the card, it is often larger than the card */
+#trayCards .doodleClip{position:absolute;inset:0;z-index:4;overflow:hidden;border-radius:9px;pointer-events:none}
+/* ::after keeps room for the side buttons; it takes a line of its own only when the last card would be under them */
+@media(max-width:900px){#tray{height:288px}#trayCards::after{content:"";flex:0 1 256px;height:50px}}
+@media(max-width:640px){#tray{height:240px;min-height:240px}#trayCards{--row0:199px}#trayInWrap{width:140px;margin-bottom:64px}#trayInput{width:100%;flex:1;padding:6px 9px;line-height:1.25}#trayInput::placeholder{font-size:15px}#trayAddBtn{font-size:11px;padding:6px 4px}}
 @media(max-width:900px){#rail{top:auto;bottom:12px;right:12px;flex-direction:row;z-index:26}}
 </style>
 </head>
@@ -2949,7 +2963,7 @@ function cardHTML(c,tray){
       ${tray?"":`${(S.cfg.maxCard||1)>1&&mine?`<button class="voteMinus" data-id="${id}" title="Take one of your votes back">−</button>`:""}<button class="voteBtn ${mine?"voted":""}" data-id="${id}" title="Vote (${myVoteCount()}/${MAX_VOTES} used${secretHidden()?"; votes are secret until revealed":""})">▲ ${n||""}</button>`}
     </div>
     ${tray?"":`<div class="rxRow">${chips}<button class="rxAdd" data-id="${id}" title="Add reaction">😀+</button></div>`}
-    <canvas class="doodleCard"></canvas>
+    ${tray?`<div class="doodleClip"><canvas class="doodleCard"></canvas></div>`:`<canvas class="doodleCard"></canvas>`}
   </div>`;
 }
 function renderActions(){if(editLock){editPending=true;return;}
