@@ -643,6 +643,7 @@ header>.btn.iconBig svg{width:24px;height:24px}
 <div class="modalBack" id="cfgModal"><div class="modal">
   <h2 style="text-align:center">⚙ Retro settings</h2>
   <div class="note" id="cfgFacNote" style="text-align:center"></div>
+  <div class="note" id="cfgLockNote" style="text-align:center"></div>
   <h3>Meeting</h3>
   <div class="row"><label>Topic of this retro</label></div>
   <input type="text" id="cfgTopic" maxlength="80" placeholder="e.g. Sprint 42 retro" style="width:100%;box-sizing:border-box">
@@ -837,9 +838,10 @@ const CFG0={topic:"",anon:false,maxTotal:5,maxCol:0,maxCard:1,secret:false,revea
 let uid = "", myName = "", room = "";
 
 var editLock=null,editPending=false;
-/* ---------------- saved changes, version 1 ----------------
+/* ---------------- saved changes, versions 1 and 2 ----------------
    Boards keep these for good: never change a field, a limit or a meaning here. A later version adds a new t or an
-   optional field, with v:2 where an older page would read it wrongly. A change outside these limits is ignored as a whole. */
+   optional field, with a higher v where an older page would read it wrongly. A change outside these limits is ignored as a whole.
+   Version 2 adds the strict lock: ro and of on cfg_set, and lock_seal. Boards hold strict locks, so these rules have to stay too. */
 const NOID=["board","constructor","toString","toLocaleString","valueOf","hasOwnProperty","isPrototypeOf","propertyIsEnumerable"];
 const okId=v=>typeof v==="string"&&/^[A-Za-z0-9][\w-]{0,63}$/.test(v)&&!NOID.includes(v);
 const isObj=v=>!!v&&typeof v==="object"&&!Array.isArray(v),bool=v=>typeof v==="boolean",orNull=f=>v=>v===null||f(v),oneOf=(...l)=>v=>l.includes(v);
@@ -863,7 +865,7 @@ const strokeRules=s=>!Object.hasOwn(s,"t")?{...R.stroke,pts:v=>Array.isArray(v)&
 const okCols=v=>Array.isArray(v)&&v.length>=1&&v.length<=12&&v.every(obj(R.col))&&new Set(v.map(c=>c.id)).size===v.length;
 const okTarget=v=>v==="board"||okId(v),byId={id:okId};
 const SAVED={
-  init:{columns:okCols,name:str(1,100),tpl:orNull(okId),cfg:obj(R.cfg),ice:str(1,300)}, cfg_set:{cfg:obj(R.cfg,true)},
+  init:{columns:okCols,name:str(1,100),tpl:orNull(okId),cfg:obj(R.cfg),ice:str(1,300)}, cfg_set:m=>obj({cfg:obj(R.cfg,true)})(m)&&obj(m.cfg.locked===true?{ro:oneOf(true)}:m.cfg.locked===false?{of:okId}:{},true)(m),
   template_set:{columns:okCols,name:str(1,100),tpl:orNull(okId),byName:str(0,100)}, tpl_custom:{columns:okCols,name:str(1,100),base:okId}, tpl_pool:{tpl:okId,on:bool},
   card_add:{card:obj(R.card,["tag","img","hid"])}, card_patch:{id:okId,patch:obj(R.patch,true)}, card_del:byId,
   vote:{id:okId,voter:okId,n:int(0,100)}, react:{id:okId,emoji:okEmo,on:bool,voter:okId},
@@ -872,29 +874,33 @@ const SAVED={
   ice:{ice:str(1,300)}, ice_answer:{a:obj(R.answer)}, ice_answer_del:byId, ice_answer_reveal:{id:okId,on:bool},
   doodle:{target:okTarget,stroke:v=>isObj(v)&&obj(strokeRules(v))(v)}, doodle_undo:{target:okTarget,id:okId}, doodle_clear:{},
   img_add:{img:obj(R.img)}, img_patch:m=>obj({id:okId})(m)&&obj(R.place,true)(m), img_del:byId,
-  timer_set:{timer:obj(R.timer)}, music_set:{music:str(0,40)}, font_set:{font:str(0,40)}
+  timer_set:{timer:obj(R.timer)}, music_set:{music:str(0,40)}, font_set:{font:str(0,40)}, lock_seal:m=>m.v===2
 };
 const MAXPICS=12;
-const isNewer=m=>Number.isInteger(m.v)&&m.v>1;
+const isNewer=m=>Number.isInteger(m.v)&&m.v>2;
 function check(m){
-  if(!isObj(m)||typeof m.t!=="string"||!Object.hasOwn(SAVED,m.t)||!okId(m.from)||(m.v!==undefined&&m.v!==1))return false;
+  if(!isObj(m)||typeof m.t!=="string"||!Object.hasOwn(SAVED,m.t)||!okId(m.from)||(m.v!==undefined&&m.v!==1&&m.v!==2))return false;
   const r=SAVED[m.t];return typeof r==="function"?r(m):obj(r)(m);
 }
+/* all that counts on a strictly locked board. A setting this page does not know counts as one more key */
+const lockOk=m=>m.t==="timer_set"||m.t==="lock_seal"||m.t==="cfg_set"&&Object.keys(m.cfg).length===1&&Object.hasOwn(m.cfg,"locked");
 const pick=(o,rules)=>Object.fromEntries(Object.keys(rules).filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));
 /* C is the board as the server has it. S is C plus my changes that are not confirmed yet, and is what people see.
    Only apply() writes either of them, and it uses nothing but the change itself: no clock, no chance, no local state. */
-function blank(){return {cfg:{...CFG0},layout:null,cols:[{id:"c",name:"Notes",desc:""}],name:"",tpl:null,custom:false,tplX:{},ice:"",iceAnswers:[],cards:{},actions:{},order:[],timer:{mode:"idle",durationMs:3e5,remainingMs:3e5,endsAt:0},music:"off",font:"",doodles:{board:[],cards:{}},images:{}};}
-/* own lists, shared entries: apply() replaces an entry, it never changes one */
+function blank(){return {cfg:{...CFG0},layout:null,cols:[{id:"c",name:"Notes",desc:""}],name:"",tpl:null,custom:false,tplX:{},ice:"",iceAnswers:[],cards:{},actions:{},order:[],timer:{mode:"idle",durationMs:3e5,remainingMs:3e5,endsAt:0},music:"off",font:"",doodles:{board:[],cards:{}},images:{},ro:null,v2:false};}
+/* ro: the change id of the strict lock, or null. v2: a lock_seal was seen.
+   copyBoard: own lists, shared entries: apply() replaces an entry, it never changes one */
 function copyBoard(b){return {...b,tplX:{...b.tplX},iceAnswers:[...b.iceAnswers],cards:{...b.cards},actions:{...b.actions},order:[...b.order],images:{...b.images},doodles:{board:[...b.doodles.board],cards:Object.fromEntries(Object.entries(b.doodles.cards).map(([k,v])=>[k,[...v]]))}};}
 /* id is the change id. Returns true when the change counted. */
 function apply(b,m,id){
-  if(!check(m))return false;
+  if(!check(m)||(b.ro&&!lockOk(m)))return false;
   const c=b.cards[m.id],a=b.actions[m.id],im=b.images[m.id];
   const strokes=()=>m.target==="board"?b.doodles.board:b.cards[m.target]?b.doodles.cards[m.target]||[]:null;
   const layout=(tpl,custom)=>{b.cols=m.columns.map(k=>pick(k,R.col));b.name=m.name;b.tpl=tpl;b.custom=custom;b.layout=id;};
   switch(m.t){
     case "init": if(b.layout)return false; layout(m.tpl,false); b.cfg=pick(m.cfg,R.cfg); b.ice=m.ice; return true;
-    case "cfg_set": b.cfg={...b.cfg,...pick(m.cfg,R.cfg)}; return true;
+    case "cfg_set": {const l=m.cfg.locked; if(l===false&&Object.hasOwn(m,"of")&&m.of!==b.ro)return false; b.cfg={...b.cfg,...pick(m.cfg,R.cfg)}; if(l===false)b.ro=null;else if(l&&m.ro&&!b.ro)b.ro=id; return true;}
+    case "lock_seal": b.v2=true; if(b.cfg.locked&&!b.ro)b.ro=id; return true;
     case "template_set": layout(m.tpl,false); b.cards={}; b.order=[]; b.doodles={board:[],cards:{}}; return true;
     case "tpl_custom": if(m.base!==b.layout)return false; layout(null,true); return true;
     case "tpl_pool": if(m.on)delete b.tplX[m.tpl];else b.tplX[m.tpl]=true; return true;
@@ -1061,6 +1067,7 @@ function keepBox(){
 /* a change to the board, to be saved; false if it is not one. send() below is for live messages, which nobody saves */
 function save(t,p){
   const e={id:crypto.randomUUID(),ch:JSON.parse(JSON.stringify({t,from:uid,...p})),blob:null};
+  if(!lockOk(e.ch)&&!notLocked())return false;
   if(!check(e.ch)){toast("⚠️ That can't be saved: it is too large or not valid.");return false;}
   if(!apply(S,e.ch,e.id))return false; /* about something that is gone */
   outbox.push(e);setNet();
@@ -1073,21 +1080,56 @@ function pump(){
 }
 function refusedOp(id,why){
   const e=outbox[0];if(!e||e.id!==id)return;
-  if(why==="slow_down"){
+  if(why==="slow_down"&&e.ch.t!=="lock_seal"){
     e.sent=false;e.n=(e.n||0)+1;e.t0=e.t0||performance.now();setNet();
     /* a picture must not hold up small changes for the rest of the day */
     if(e.blob.length<=16384||performance.now()-e.t0<60000){holdT=setTimeout(()=>{holdT=null;pump();},Math.min(30000,1000*2**(e.n-1)));return;}
   }
   outbox.shift();
+  if(e.ch.t==="lock_seal"){sealOff=true;keepBox();reshow();setNet();pump();return;} /* silent: tried again on the next connection */
   lose([e],why==="board_full"?"This board is full. Export it from the settings and start a new board.":why==="too_large"?"This change is too large.":"The server has no room for it right now. Try again later.");
   reshow();renderAll();setNet();pump();
 }
 const said=m=>{
-  const c=S.cards[m.id],on=c?" ("+(hidFromMe(c)?"Hidden card":c.text)+")":"",p=m.patch||{};
-  return (m.card||m.action||m.a||p).text||m.text||(m.cfg&&m.cfg.topic)||(m.t==="ice"&&m.ice)||(m.columns&&m.name+": "+m.columns.map(c=>c.name).join(" · "))
+  const c=C.cards[m.id]||S.cards[m.id],on=c?" ("+(hidFromMe(c)?"Hidden card":c.text)+")":"",p=m.patch||{};
+  return (m.card||m.action||m.a||p).text||m.text||(m.cfg&&m.cfg.topic)||(m.t==="ice"&&m.ice)||(m.columns&&m.name+": "+m.columns.map(c=>c.name+(c.desc?" ("+c.desc+")":"")).join(" · "))
     ||({vote:"A vote",react:"A reaction",card_del:"Removing a card",img_add:"A picture",doodle:"A doodle",cfg_set:"A change to the settings"}[m.t]||(p.img?"A picture on a card":p.col||"shared" in p?"Moving a card":"A small change"))+on;
 };
-function lose(l,why){if(!l.length)return;lost.push(...l.map(e=>({...e,why,said:said(e.ch)})));keepBox();showLost();}
+/* later: the window opens at "ready". An entry goes on the list once it is encrypted, because only then a refresh keeps it */
+function lose(l,why,later){
+  for(const e of l){
+    if(e.ch.t==="lock_seal")continue;
+    e.why=why;e.said=said(e.ch);const add=()=>{lost.push(e);keepBox();if(!later||isOnline)showLost();};
+    if(e.blob)add();else sealQ=sealQ.then(async()=>{e.blob=e.blob||await seal("op",e.ch,e.id);add();}).catch(()=>{});
+  }
+}
+/* ---------------- the lock and what I was doing when it came ---------------- */
+const SHUT="The board was locked before this change was saved.",WIPES=["template_set","tpl_custom","doodle_clear","ice","wheel_reset"];
+let sealOff=false; /* the server refused lock_seal on this connection */
+/* Takes out my waiting changes that the lock shuts out, read in order, so what follows my own unlock stays. The one already
+   sent stays too: the server's answer decides. A wipe older than a lock (past) goes even if the board is open again. */
+function takeOut(){
+  if(!outbox.length)return;
+  const b=copyBoard(C),out=outbox.filter(e=>{
+    if(!e.sent&&(b.cfg.locked&&!lockOk(e.ch)||e.past&&WIPES.includes(e.ch.t)))return true;
+    apply(b,e.ch,e.id);return false;
+  });
+  if(!out.length)return;
+  outbox=outbox.filter(e=>!out.includes(e));loaded=1;lose(out,SHUT);keepBox(); /* loaded: "ready" draws the board again */
+}
+/* makes a lock set by an old page strict */
+function sealLock(){if(!sealOff&&S.cfg.locked&&!S.ro)save("lock_seal",{v:2});}
+/* what is being typed into a card, an action or the topic when the lock comes */
+function stopTyping(){
+  const l=[],topic=$("cfgTopic").value.trim();
+  if(editLock){
+    const {kind,id,ta,cur}=editLock,text=ta.value.trim();editLock=null;
+    if(text&&text!==cur)l.push(kind==="card"?{t:"card_patch",id,patch:{text}}:{t:"action_text",id,text});
+  }
+  if(topic&&$("cfgModal").classList.contains("show")&&$("cfgTopic").value!==cfgShown.cfgTopic)l.push({t:"cfg_set",cfg:{topic}});
+  cfgShown.cfgTopic=$("cfgTopic").value;
+  lose(l.map(m=>({id:crypto.randomUUID(),ch:{from:uid,...m},blob:null})),SHUT);
+}
 function showLost(){
   if(!lost.length)return;
   $("lostWhy").textContent=[...new Set(lost.map(e=>e.why))].join(" ");
@@ -1103,7 +1145,7 @@ const sNow=()=>clock?clock.at+performance.now()-clock.t:Date.now();
 function connect(){
   clearTimeout(reT);drop();setNet();
   let w,t0=0;try{w=new WebSocket(SRV+"/v1/board/"+encodeURIComponent(room));}catch(e){again();return;}
-  ws=w;w.binaryType="arraybuffer";rx=Promise.resolve();loaded=0;
+  ws=w;w.binaryType="arraybuffer";rx=Promise.resolve();loaded=0;sealOff=false;
   const slow=setTimeout(()=>{if(ws===w)offline();},15000);
   w.onopen=async()=>{
     const me=await seal("me",myself());if(ws!==w)return;t0=performance.now();
@@ -1151,11 +1193,11 @@ function onFrame(h,v){
       nearlyFull(h.full);break; }
     case "op": onOp(h,v[0]); break;
     case "ready": {
-      isOnline=true;waitN=0;gone=false;netSay="";reshow();setNet();
+      isOnline=true;waitN=0;gone=false;netSay="";takeOut();reshow();setNet();
       $("newBanner").style.display=newer?"block":"none";
       if(!inBoard)enterBoard();
       else{if(goneAsk){goneAsk=false;$("ynCancel").click();}if(loaded)renderAll();else renderPeople();}
-      pump();showLost();break; }
+      sealLock();pump();showLost();break; }
     case "join": case "me": seen(h.id,v[0]);if(isOnline)renderPeople(); break;
     case "leave": {const id=conns[h.id];delete conns[h.id];if(id)left(id);break;}
     case "live": if(isOnline&&v[0])onMsg(v[0]); break;
@@ -1164,25 +1206,33 @@ function onFrame(h,v){
 }
 function onOp(h,ch){
   if(h.seq>last+1){connect();return;} /* a gap: ask again from the last one known */
-  const i=outbox.findIndex(e=>e.id===h.opId),mine=i>=0;let did=false,fresh=false;
+  const i=outbox.findIndex(e=>e.id===h.opId),mine=i>=0,own=outbox[i];let did=false,fresh=false,shut=false;
   if(mine)outbox.splice(i,1);
   if(h.seq===last+1){
-    last=h.seq;fresh=true;did=!!ch&&(h.seq===1)===(ch.t==="init")&&apply(C,ch,h.opId);
+    last=h.seq;fresh=true;shut=!!ch&&!!C.ro&&check(ch)&&!lockOk(ch);did=!!ch&&(h.seq===1)===(ch.t==="init")&&apply(C,ch,h.opId);
     if(ch&&isNewer(ch))newer=true;
     if(h.seq===1&&!did){halt(newer?NEWER:"This board can't be opened: its beginning is damaged.");return;}
+  }
+  if(mine&&shut)lose([own],SHUT,true);
+  if(did&&C.cfg.locked)for(const e of outbox)e.past=true;
+  if(did&&lost.some(e=>e.id===h.opId)){ /* it arrived after all */
+    lost=lost.filter(e=>e.id!==h.opId);keepBox();
+    if($("lostModal").classList.contains("show")){$("lostModal").classList.toggle("show",lost.length>0);showLost();}
   }
   if(mine)keepBox();
   nearlyFull(h.full);
   if(!isOnline){loaded=1;return;}
+  const waited=outbox.length>0;if(did&&C.cfg.locked)takeOut();
   reshow();
   if(mine){
     setNet();pump();
     if(fresh&&!did){
       renderAll();
+      if(shut)return;
       if(ch&&ch.t==="tpl_custom")toast("⚠️ Someone else changed the columns at the same moment, so your column changes were not used.");
       if(ch&&ch.t==="img_add")toast("⚠️ The board already holds "+MAXPICS+" pictures, so yours was not added.");
     }
-  }else if(did){effects(ch);drawChange(ch);}
+  }else if(did){effects(ch);if(waited&&C.cfg.locked){setNet();renderAll();}else drawChange(ch);if(ch.t==="cfg_set")sealLock();}
   if(newer)$("newBanner").style.display="block";
 }
 let goneAsk=false,newer=false;
@@ -1266,6 +1316,7 @@ function drawChange(m){
     case "card_add": case "card_patch": case "card_del": renderBoard(); renderTray(); break;
     case "vote": case "react": renderBoard(); break;
     case "cfg_set": onCfg(); break;
+    case "lock_seal": break;
     case "timer_set": tickTimer(); break;
     case "music_set": musicApply(S.music); break;
     case "font_set": renderFont(); break;
@@ -1420,34 +1471,43 @@ function notLocked(){if(!locked())return true;toast("🔒 The retro is read-only
 /* someone who just joined waits a little before calling the facilitator away: a refresh is not leaving */
 function isFac(){return !S.cfg.facOnly||S.cfg.fac===uid||(!people[S.cfg.fac]&&performance.now()-readyAt>30000);}
 function needFac(){if(isFac())return true;toast("🎛️ Only the facilitator ("+((people[S.cfg.fac]||{}).name||"?")+") can do that.");sfx("blip");return false;}
-function setCfg(patch){save("cfg_set",{cfg:patch});onCfg();}
+function setCfg(patch,more){const ok=save("cfg_set",{cfg:patch,...more});onCfg();return ok;}
 function onCfgUI(){
+  if(locked())stopTyping();
+  if($("cfgModal").classList.contains("show"))fillCfg();
+  document.querySelectorAll("#tplPickList .tplIn input,#wheelChips .wchip").forEach(b=>b.disabled=locked());
   MAX_VOTES=S.cfg.maxTotal||5;
   document.body.classList.toggle("locked",locked());
   const tb=$("topicBar");if(tb){tb.style.display=S.cfg.topic?"block":"none";tb.innerHTML=S.cfg.topic?`<span>🎯 ${esc(S.cfg.topic)}</span>`:"";}
-  const ti=$("trayInput");if(ti)ti.disabled=locked();
+  const ti=$("trayInput");if(ti)ti.readOnly=locked();
 }
-function onCfg(){onCfgUI();renderBoard();renderTray();renderActions();if($("cfgModal").classList.contains("show"))fillCfg();}
+function onCfg(){onCfgUI();renderBoard();renderTray();renderActions();}
+const cfgShown={}; /* what the fields were last filled with, to tell what someone typed since */
 function fillCfg(){
   const c=S.cfg,fac=isFac();
-  $("cfgTopic").value=c.topic||"";$("cfgAnon").value=c.anon?"1":"0";
-  $("cfgTotal").value=c.maxTotal;$("cfgCol").value=c.maxCol;$("cfgCard").value=c.maxCard;
+  const put=(id,v)=>{const el=$(id);if(!c.locked&&document.activeElement===el&&el.value!==cfgShown[id])return;el.value=v;cfgShown[id]=el.value;};
+  put("cfgTopic",c.topic||"");$("cfgAnon").value=c.anon?"1":"0";
+  put("cfgTotal",c.maxTotal);put("cfgCol",c.maxCol);put("cfgCard",c.maxCard);
   $("cfgSecret").checked=!!c.secret;$("cfgFac").checked=!!c.facOnly;$("cfgLock").checked=!!c.locked;
   $("cfgReveal").style.display=c.secret?"":"none";$("cfgReveal").textContent=c.revealed?"Hide votes again":"Reveal votes";
   $("cfgFacNote").textContent=c.facOnly?(c.fac===uid?"You are the facilitator.":"Facilitator: "+((people[c.fac]||{}).name||(fac?"(away, anyone can take over)":"(away)"))):"";
-  for(const id of ["cfgTopic","cfgAnon","cfgTotal","cfgCol","cfgCard","cfgSecret","cfgFac","cfgLock","cfgReveal","cfgReady"])$(id).disabled=!fac;
+  for(const id of ["cfgTopic","cfgAnon","cfgTotal","cfgCol","cfgCard","cfgSecret","cfgFac","cfgLock","cfgReveal","cfgReady"])$(id).disabled=!fac||(c.locked&&id!=="cfgLock"&&id!=="cfgReady");
+  $("cfgLockNote").textContent=!c.locked?"":fac?"This retro is locked. Unlock it to change these settings.":"This retro is locked. Only the facilitator can unlock it.";
 }
 $("cfgBtn").onclick=()=>{fillCfg();$("cfgModal").classList.add("show");};
 $("cfgClose").onclick=()=>$("cfgModal").classList.remove("show");
-const cfgGuard=fn=>e=>{if(!needFac()){fillCfg();return;}fn(e);};
+const cfgGuard=fn=>e=>{cfgShown[e.target.id]=e.target.value;if(!needFac()){fillCfg();return;}fn(e);};
 $("cfgTopic").onchange=cfgGuard(()=>setCfg({topic:$("cfgTopic").value.trim().slice(0,80)}));
 $("cfgAnon").onchange=cfgGuard(()=>setCfg({anon:$("cfgAnon").value==="1"}));
 const numCfg=(id,key,lo,hi)=>{$(id).onchange=cfgGuard(()=>{let v=parseInt($(id).value,10);if(isNaN(v))v=lo;v=Math.max(lo,Math.min(hi,v));setCfg({[key]:v});});};
 numCfg("cfgTotal","maxTotal",1,30);numCfg("cfgCol","maxCol",0,30);numCfg("cfgCard","maxCard",1,10);
 $("cfgSecret").onchange=cfgGuard(()=>setCfg({secret:$("cfgSecret").checked,revealed:false}));
-$("cfgReveal").onclick=cfgGuard(()=>{setCfg({revealed:!S.cfg.revealed});if(S.cfg.revealed)fireConfetti&&fireConfetti();});
+$("cfgReveal").onclick=cfgGuard(()=>{if(setCfg({revealed:!S.cfg.revealed})&&S.cfg.revealed)fireConfetti&&fireConfetti();});
 $("cfgFac").onchange=()=>{if($("cfgFac").checked)setCfg({facOnly:true,fac:uid});else{if(!needFac()){fillCfg();return;}setCfg({facOnly:false,fac:null});}};
-$("cfgLock").onchange=cfgGuard(()=>setCfg({locked:$("cfgLock").checked}));
+$("cfgLock").onchange=cfgGuard(()=>{
+  const on=$("cfgLock").checked;if(!needLive()){fillCfg();return;}
+  if(setCfg({locked:on},on?{ro:true}:S.ro?{of:S.ro}:{})&&on&&!S.v2&&!sealOff)save("lock_seal",{v:2});
+});
 /* ready check */
 function renderReady(){
   const m=$("readyModal");
@@ -1496,10 +1556,10 @@ $("exportDl").onclick=()=>{const b=new Blob([$("exportText").value],{type:"text/
 function shrinkImg(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(url);
   for(const maxD of [360,280,200])for(const q of [.7,.5]){const sc=Math.min(1,maxD/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL("image/jpeg",q);if(d.length<=45000)return res(d);}
   rej(new Error("big"));};im.onerror=()=>rej(new Error("bad"));im.src=url;});}
-function patchCard(id,patch){if(!S.cards[id])return;save("card_patch",{id,patch});renderBoard();renderTray();}
+function patchCard(id,patch){if(!S.cards[id])return false;const ok=save("card_patch",{id,patch});renderBoard();renderTray();return ok;}
 const cardFile=document.createElement("input");cardFile.type="file";cardFile.accept="image/*";cardFile.style.display="none";document.body.appendChild(cardFile);
 let cardFileFor=null;
-cardFile.onchange=async()=>{const f=cardFile.files[0];cardFile.value="";if(!f||!cardFileFor)return;try{patchCard(cardFileFor,{img:await shrinkImg(f)});sfx("pop");}catch(e){toast("Couldn't use that picture.");}};
+cardFile.onchange=async()=>{const f=cardFile.files[0];cardFile.value="";if(!f||!cardFileFor)return;try{if(patchCard(cardFileFor,{img:await shrinkImg(f)}))sfx("pop");}catch(e){toast("Couldn't use that picture.");}};
 document.addEventListener("click",e=>{
   const t=e.target.closest&&e.target.closest(".hidBtn,.tagBtn,.imgBtn,.voteMinus");if(!t)return;
   const id=t.dataset.id,c=S.cards[id];if(!c)return;
@@ -1513,8 +1573,8 @@ document.addEventListener("click",e=>{
 });
 $("trayInput").addEventListener("paste",async e=>{
   const it=[...(e.clipboardData?.items||[])].find(i=>i.kind==="file"&&i.type.startsWith("image/"));if(!it)return;
-  e.preventDefault();e.stopPropagation();if(locked())return;
-  try{const img=await shrinkImg(it.getAsFile());const text=$("trayInput").value.trim()||"📷";$("trayInput").value=text;addCard();const mine=Object.values(S.cards).filter(c=>c.author===uid&&!c.shared).sort((a,b)=>b.ts-a.ts)[0];if(mine)patchCard(mine.id,{img});}catch(err){toast("Couldn't use that picture.");}
+  e.preventDefault();e.stopPropagation();if(!notLocked())return;
+  try{const img=await shrinkImg(it.getAsFile());if(!notLocked())return;const text=$("trayInput").value.trim()||"📷";$("trayInput").value=text;addCard();const mine=Object.values(S.cards).filter(c=>c.author===uid&&!c.shared).sort((a,b)=>b.ts-a.ts)[0];if(mine)patchCard(mine.id,{img});}catch(err){toast("Couldn't use that picture.");}
 });
 /* ---------------- v4: sounds ---------------- */
 let AC=null, soundOn=localStorage.getItem("rr_sound")!=="off";
@@ -1591,7 +1651,7 @@ function renderIce(){
     return `<span class="iceSlot ${done?"done":"waiting"}" title="${esc(p.name)} ${done?"answered":"hasn't answered yet"}">${badgeHTML(id)}<span>${esc(p.name)}${id===uid?" (you)":""}</span>${done?"<b>✓</b>":"<i>waiting…</i>"}</span>`;}).join("");
   $("iceAnswers").innerHTML=(S.iceAnswers||[]).map(a=>`<span class="iceNote" style="background:#fffdf6;--rot:${rotFor(a.id)}deg;transform:rotate(${rotFor(a.id)}deg)">${a.reveal?`<span class="iceWho">${people[a.author]?badgeHTML(a.author):""}${esc(people[a.author]?.name||"?")}</span>`:""}${esc(a.text)}${a.author===uid?`<button class="iceRev" data-id="${esc(a.id)}" title="${a.reveal?"Hide that it's yours":"Reveal it's you"}">${a.reveal?"🙈":"👁"}</button><button class="iceDel" data-id="${esc(a.id)}" title="Remove your answer">✕</button>`:""}</span>`).join("");
   document.querySelectorAll(".iceDel").forEach(b=>b.onclick=()=>{save("ice_answer_del",{id:b.dataset.id});renderIce();});
-  document.querySelectorAll(".iceRev").forEach(b=>b.onclick=()=>{const x=S.iceAnswers.find(y=>y.id===b.dataset.id);if(!x)return;save("ice_answer_reveal",{id:x.id,on:!x.reveal});renderIce();sfx("blip");});
+  document.querySelectorAll(".iceRev").forEach(b=>b.onclick=()=>{const x=S.iceAnswers.find(y=>y.id===b.dataset.id);if(!x||!save("ice_answer_reveal",{id:x.id,on:!x.reveal}))return;renderIce();sfx("blip");});
 }
 function paintIceBtn(){
   const locked=S.iceAnswers.length>0;
@@ -1599,7 +1659,7 @@ function paintIceBtn(){
   $("iceBtn").title=locked?"Locked while answers are up — remove your answer to unlock":liveOff||"Shuffle the question";
 }
 $("iceBtn").onclick=()=>{
-  if(!needLive())return;
+  if(!notLocked()||!needLive())return;
   const other=ICE.filter(q=>q!==S.ice);
   save("ice",{ice:other[Math.floor(Math.random()*other.length)]}); renderIce(); sfx("blip");
 };
@@ -1662,7 +1722,8 @@ function cardToAction(id,done){
     return;
   }
   const action={id:nid("a"),text:c.text,author:c.author,authorName:c.authorName||"",col:S.cols[colOf(c)].id,owner:"Team",due:"",done:false};
-  save("action_add",{action});renderActions();
+  if(!save("action_add",{action}))return;
+  renderActions();
   done(c);
 }
 function toggleAction(id,done){if(locked()){toast("🔒 The retro is read-only right now.");renderActions();return;}if(!S.actions[id])return;save("action_toggle",{id,done});renderActions();}
@@ -1754,7 +1815,7 @@ function includedTplIdx(){return TEMPLATES.map((_,i)=>i).filter(i=>!S.tplX[TEMPL
 function renderTplPick(){
   $("tplPickList").innerHTML=TEMPLATES.map((t,i)=>`
     <div class="tplRow ${(!S.custom&&S.tpl===t.id)?"cur":""}">
-      <label class="tplIn" title="Include on the wheel"><input type="checkbox" data-i="${i}" ${S.tplX[t.id]?"":"checked"}>🎡</label>
+      <label class="tplIn" title="Include on the wheel"><input type="checkbox" data-i="${i}" ${S.tplX[t.id]?"":"checked"} ${locked()?"disabled":""}>🎡</label>
       <button class="tplUse" data-i="${i}"><b>${esc(t.name)}</b><span>${t.cols.map(esc).join(" · ")}</span></button>
     </div>`).join("");
   document.querySelectorAll("#tplPickList .tplIn input").forEach(cb=>cb.onchange=()=>{
@@ -2033,10 +2094,11 @@ function wheelTick(){
 }
 function renderWheelChips(){
   const box=$("wheelChips");if(!box)return;
-  box.innerHTML=Object.keys(people).map(id=>{const out=S.order.includes(id);return `<button class="wchip ${out?"out":""}" data-id="${esc(id)}" title="${out?"Put back on the wheel":"Take off the wheel"}">${esc(people[id].name)}</button>`;}).join("");
+  box.innerHTML=Object.keys(people).map(id=>{const out=S.order.includes(id);return `<button class="wchip ${out?"out":""}" data-id="${esc(id)}" title="${out?"Put back on the wheel":"Take off the wheel"}" ${locked()?"disabled":""}>${esc(people[id].name)}</button>`;}).join("");
   box.querySelectorAll(".wchip").forEach(b=>b.onclick=()=>{
     if(wheelRun)return;const id=b.dataset.id;
-    save(S.order.includes(id)?"wheel_in":"wheel_out",{id});renderOrder();redrawIdle();$("wheelResult").innerHTML="";
+    if(!save(S.order.includes(id)?"wheel_in":"wheel_out",{id}))return;
+    renderOrder();redrawIdle();$("wheelResult").innerHTML="";
   });
 }
 function syncWheelUI(){
@@ -2055,19 +2117,19 @@ $("wheelBtn").onclick=()=>{
 };
 $("wheelCloseBtn").onclick=()=>{$("wheelModal").classList.remove("show");hideWinner();};
 $("wheelResetBtn").onclick=()=>{
-  if(wheelRun||!needLive())return;
+  if(wheelRun||!notLocked()||!needLive())return;
   save("wheel_reset",{});lastPick=null;renderOrder();hideWheelRemove();hideWinner();
   redrawIdle();$("wheelResult").innerHTML="";
   toast("Wheel reset — everyone's back in! 🎪");
 };
 function showWheelRemove(){
-  if(!lastPick||S.order.includes(lastPick))return;
+  if(!lastPick||S.order.includes(lastPick)||locked())return;
   $("wheelRemoveBtn").textContent=`➖ Remove ${people[lastPick]?.name||"?"} from the wheel`;
   $("wheelRemoveBtn").classList.add("show");
 }
 function hideWheelRemove(){$("wheelRemoveBtn").classList.remove("show");}
 $("wheelRemoveBtn").onclick=()=>{
-  if(wheelRun||!lastPick)return;
+  if(wheelRun||!lastPick||!notLocked())return;
   save("wheel_out",{id:lastPick});
   renderOrder();hideWheelRemove();hideWinner();
   redrawIdle();
@@ -2091,7 +2153,7 @@ $("spinBtn").onclick=()=>{
   if(wheelRun)return;
   if(Object.keys(people).length<2){toast("Need at least 2 people on the board to spin.");return;}
   let fresh=false,cand=Object.keys(people).filter(id=>!S.order.includes(id));
-  if(!cand.length){if(!needLive())return;fresh=true;save("wheel_reset",{});renderOrder();cand=Object.keys(people);toast("Fresh round — everyone's back in the hat! 🎪");}
+  if(!cand.length){if(!notLocked()||!needLive())return;fresh=true;save("wheel_reset",{});renderOrder();cand=Object.keys(people);toast("Fresh round — everyone's back in the hat! 🎪");}
   const ids=Object.keys(people).filter(id=>!S.order.includes(id));
   const pick=cand[Math.floor(Math.random()*cand.length)];
   const dur=WHEEL_DUR[wheelCfg.dur]||WHEEL_DUR.normal;
@@ -2134,11 +2196,11 @@ function runSpin(m){
     window.__wheelRevealAt=sNow();window.__wheelRevealPick=m.pick;
     wheelRun=null;wheelSpinning=false;$("spinBtn").disabled=false;
     lastPick=m.pick;
-    const mine=m.from===uid,removeNow=!!m.auto&&mine;
+    const mine=m.from===uid,off=!!m.auto&&!locked(),removeNow=off&&mine;
     if(removeNow)save("wheel_out",{id:m.pick});
     renderOrder();
     $("wheelResult").innerHTML=`<span class="pos">🎤 ${esc(nmOf(m.pick))} has the mic!</span>`;
-    showWinner(m.pick,sliceColor(idx,wheelCfg.theme),!!m.auto,nmOf(m.pick));
+    showWinner(m.pick,sliceColor(idx,wheelCfg.theme),off,nmOf(m.pick));
     if(!m.auto)showWheelRemove();
     renderWheelChips();
     fireConfetti();
@@ -2212,8 +2274,9 @@ const dec4=p=>p.map(v=>Math.round(v*1e4)/1e4); /* fine enough to look the same, 
 function addStroke(target,stroke){
   stroke={id:nid("s"),ts:sNow(),...stroke};
   if(stroke.pts)stroke.pts=stroke.pts.map(dec4);if(stroke.a)stroke.a=dec4(stroke.a);if(stroke.b)stroke.b=dec4(stroke.b);
-  if(save("doodle",{target,stroke}))drawStrokeOn(target,stroke);
-  else if(target==="board")repaintBoardDoodles();else repaintCardDoodles(target);
+  if(save("doodle",{target,stroke})){drawStrokeOn(target,stroke);return true;}
+  if(target==="board")repaintBoardDoodles();else repaintCardDoodles(target);
+  return false;
 }
 function canvasFor(target){
   if(target==="board")return $("doodleBoard");
@@ -2462,7 +2525,8 @@ function applyDrop(id,drop){
   }
   if(drop.type==="tray"){
     patch.shared=false;patch.group=null;
-    save("card_patch",{id,patch});renderBoard();renderTray();sfx("plop");return;
+    if(patchCard(id,patch))sfx("plop");
+    return;
   }
   patch.shared=true;
   if(drop.type==="group"){
@@ -2494,7 +2558,7 @@ function renderTray(){if(editLock){editPending=true;return;}
   $("trayLabel").textContent=mine.length?`🤫 YOUR PRIVATE PILE (${mine.length}) — drag up to share`:"🤫 YOUR PRIVATE PILE — write here, drag up to share";
   document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDrag(st,st.dataset.id);if(prevT.has(st.dataset.id))st.style.animation="none";});
   document.querySelectorAll("#trayCards .toBoardBtn").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(c)shareCard(b.dataset.id,S.cols[colOf(c)].id);});
-  document.querySelectorAll("#trayCards .colTag").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(!c)return;save("card_patch",{id:c.id,patch:{col:S.cols[(colOf(c)+1)%S.cols.length].id}});renderTray();sfx("blip");});
+  document.querySelectorAll("#trayCards .colTag").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(!c||!save("card_patch",{id:c.id,patch:{col:S.cols[(colOf(c)+1)%S.cols.length].id}}))return;renderTray();sfx("blip");});
   document.querySelectorAll("#trayCards .delBtn").forEach(b=>b.onclick=()=>delCard(b.dataset.id));
 }
 
@@ -2892,8 +2956,8 @@ function renderActions(){if(editLock){editPending=true;return;}
       <div class="mvMeta"><input type="date" class="due" data-id="${esc(a.id)}" value="${esc(a.due)}" title="Due date (optional)"><select class="ownerSel" data-id="${esc(a.id)}" title="Who owns this move">${[...new Set(["Team",...Object.values(people).map(p=>p.name),a.owner||"Team"])].map(o=>`<option value="${esc(o)}" ${a.owner===o?"selected":""}>${esc(o)}</option>`).join("")}</select></div>
     </div>`).join(""):`<p style="color:var(--muted);font-size:13px;padding:6px 2px">No moves yet — every riot needs at least one action before it ends.</p>`;
   document.querySelectorAll("#actionList input[type=checkbox]").forEach(cb=>cb.onchange=()=>toggleAction(cb.dataset.id,cb.checked));
-  document.querySelectorAll(".actionItem .due").forEach(d=>d.onchange=()=>{const id=d.dataset.id;save("action_due",{id,due:d.value});});
-  document.querySelectorAll(".actionItem .ownerSel").forEach(sel=>sel.onchange=()=>{const id=sel.dataset.id;save("action_owner",{id,owner:sel.value});sfx("blip");});
+  document.querySelectorAll(".actionItem .due").forEach(d=>d.onchange=()=>{const id=d.dataset.id;if(!save("action_due",{id,due:d.value}))renderActions();});
+  document.querySelectorAll(".actionItem .ownerSel").forEach(sel=>sel.onchange=()=>{const id=sel.dataset.id;if(save("action_owner",{id,owner:sel.value}))sfx("blip");else renderActions();});
   document.querySelectorAll(".adel").forEach(b=>b.onclick=()=>delAction(b.dataset.id));
 }
 function renderOrder(){
@@ -3485,7 +3549,7 @@ const EMO=EMO_RAW.split("\n").map(l=>{const i=l.indexOf(" ");return{e:l.slice(0,
   const pop=document.createElement("div");pop.id="emojiPop";pop.innerHTML='<input id="emojiSearch" placeholder="Search emoji…" autocomplete="off"><div id="emojiGrid"></div>';document.body.appendChild(pop);
   const ac=document.createElement("div");ac.id="emojiAC";document.body.appendChild(ac);
   let tgt=null,popOpen=false,acIdx=0,acItems=[],acRange=null,hideT=null,savedSel=[0,0];
-  const eligible=el=>el&&(el.tagName==="TEXTAREA"||(el.tagName==="INPUT"&&(!el.type||el.type==="text")))&&!el.closest("#emojiPop")&&el.id!=="nameInput"&&el.id!=="emojiSearch";
+  const eligible=el=>el&&!el.readOnly&&(el.tagName==="TEXTAREA"||(el.tagName==="INPUT"&&(!el.type||el.type==="text")))&&!el.closest("#emojiPop")&&el.id!=="nameInput"&&el.id!=="emojiSearch";
   function place(){
     if(!tgt||!document.body.contains(tgt)){fab.style.display="none";return;}
     const r=tgt.getBoundingClientRect();
@@ -3508,7 +3572,7 @@ const EMO=EMO_RAW.split("\n").map(l=>{const i=l.indexOf(" ");return{e:l.slice(0,
   fab.addEventListener("mousedown",e=>e.preventDefault());
   function sel(){return tgt?[tgt.selectionStart??tgt.value.length,tgt.selectionEnd??tgt.value.length]:[0,0];}
   function insert(emoji,range){
-    if(!tgt)return;
+    if(!tgt||tgt.readOnly)return;
     const v=tgt.value,ml=tgt.maxLength>0?tgt.maxLength:1e9;
     const [a,b]=range||savedSel;
     if(v.length-(b-a)+emoji.length>ml){toast("That field is full");return;}
@@ -3641,7 +3705,7 @@ const EMO=EMO_RAW.split("\n").map(l=>{const i=l.indexOf(" ");return{e:l.slice(0,
     window.__musicOn=on;
   };
   window.musicApply=v=>{if(!Object.hasOwn(TUNES,v)&&!["brown","white","jazz"].includes(v))v="off";sel=v;sEl.value=v;stop();window.musicSync();};
-  sEl.onchange=()=>{save("music_set",{music:sEl.value});musicApply(S.music);sfx("blip");};
+  sEl.onchange=()=>{if(!save("music_set",{music:sEl.value})){sEl.value=sel;return;}musicApply(S.music);sfx("blip");};
   window.__musicOn=false;
 })();
 
@@ -3678,7 +3742,7 @@ function bindDoodleCanvas(cv,target){
     if(!document.body.classList.contains("draw"))return;
     if(isB&&(!free(e)||e.button>0))return;
     e.preventDefault();if(isB)e.stopPropagation();
-    if(dTool==="stamp"){addStroke(target,{c:penColor,w:penWidth,t:"stamp",e:stampE,sz:penWidth>=7?64:40,a:pos(e)});sfx("pop");return;}
+    if(dTool==="stamp"){if(addStroke(target,{c:penColor,w:penWidth,t:"stamp",e:stampE,sz:penWidth>=7?64:40,a:pos(e)}))sfx("pop");return;}
     drawing=true;if(!isB)cv.setPointerCapture(e.pointerId);
     if(dTool==="pen")pts=[pos(e)];else{start=pos(e);cur=start;}
   });
@@ -3716,7 +3780,7 @@ document.querySelectorAll("#stampRow .stampB").forEach(b=>b.onclick=()=>{
 /* where a picture is while someone drags it; only letting go saves the place */
 const imgLive={};let imgDrag=null;
 function imgMoved(m){
-  if(!S.images[m.id]||imgDrag===m.id)return;
+  if(!S.images[m.id]||imgDrag===m.id||locked())return;
   if(imgLive[m.id])clearTimeout(imgLive[m.id].t);
   imgLive[m.id]={x:m.x,y:m.y,w:m.w,t:setTimeout(()=>{if(imgDrag!==m.id){delete imgLive[m.id];renderImages();}},4000)};
   renderImages();
@@ -3741,7 +3805,7 @@ function imgMoved(m){
     Object.values(S.images).forEach(place);
   };
   let lastSend=0;
-  const moveOut=(id,p)=>{const now=Date.now();if(now-lastSend<90)return;lastSend=now;send("img_move",{id,x:p.x,y:p.y,w:p.w});};
+  const moveOut=(id,p)=>{const now=Date.now();if(now-lastSend<90||locked())return;lastSend=now;send("img_move",{id,x:p.x,y:p.y,w:p.w});};
   function bind(el,id){
     let mode=null,sx=0,sy=0,o=null;
     el.addEventListener("pointerdown",e=>{
@@ -3787,6 +3851,7 @@ function imgMoved(m){
     const f=it.getAsFile();if(!f)return;addImgFile(f);
   });
   async function addImgFile(f){
+    if(!notLocked())return;
     if(Object.keys(S.images).length>=MAXI){toast("Max "+MAXI+" images on the board — remove one first.");return;}
     try{
       const src=await compress(f),n=Object.keys(S.images).length;
@@ -3825,7 +3890,7 @@ function imgMoved(m){
 /* ---------------- v11: edit your own notes in place ---------------- */
 var lastDown={x:0,y:0};
 function startEdit(kind,id,textEl){
-  if(editLock)return;
+  if(editLock||!notLocked())return;
   const cur=kind==="card"?(S.cards[id]&&S.cards[id].text):(S.actions[id]&&S.actions[id].text);
   if(cur==null)return;
   const cs=getComputedStyle(textEl);
@@ -3846,9 +3911,7 @@ function finishEdit(keep){
   const {kind,id,ta,cur}=editLock;editLock=null;
   const text=ta.value.trim();
   if(keep&&text&&text!==cur){
-    if(kind==="card"&&S.cards[id])save("card_patch",{id,patch:{text}});
-    else if(kind==="action"&&S.actions[id])save("action_text",{id,text});
-    sfx("blip");
+    if(kind==="card"?S.cards[id]&&save("card_patch",{id,patch:{text}}):S.actions[id]&&save("action_text",{id,text}))sfx("blip");
   }
   renderBoard();renderTray();renderActions();
 }
