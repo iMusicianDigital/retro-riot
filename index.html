@@ -1575,13 +1575,21 @@ function patchCard(id,patch){if(!S.cards[id])return false;const ok=save("card_pa
 const cardFile=document.createElement("input");cardFile.type="file";cardFile.accept="image/*";cardFile.style.display="none";document.body.appendChild(cardFile);
 let cardFileFor=null;
 cardFile.onchange=async()=>{const f=cardFile.files[0];cardFile.value="";if(!f||!cardFileFor)return;try{if(patchCard(cardFileFor,{img:await shrinkImg(f)}))sfx("pop");}catch(e){toast("Couldn't use that picture.");}};
+/* by touch, "To board" and the eye count only when that finger started on the same button. Browsers move a tap to a button close by,
+   so this looks at the real start point. A click without a touch (keys, screen reader) counts */
+let fingers={},lifted=0;
+const pressKey=el=>{const b=el&&el.closest(".toBoardBtn,.hidBtn");return b?b.className+" "+b.dataset.id:"";};
+document.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch")return;if(e.isPrimary)fingers={};fingers[e.pointerId]=pressKey(document.elementFromPoint(e.clientX,e.clientY));},true);
+document.addEventListener("pointerup",e=>{if(e.pointerType==="touch")lifted=Date.now();},true);
+/* older browsers do not say which finger a click came from: there it is the touch that has just ended */
+const slipped=e=>(e.pointerId!==undefined?[fingers[e.pointerId]]:e.detail&&Date.now()-lifted<500?Object.values(fingers):[]).some(k=>k!==undefined&&k!==pressKey(e.target));
 document.addEventListener("click",e=>{
   const t=e.target.closest&&e.target.closest(".hidBtn,.tagBtn,.imgBtn,.voteMinus");if(!t)return;
   const id=t.dataset.id,c=S.cards[id];if(!c)return;
   if(locked()){toast("🔒 The retro is read-only right now.");return;}
   if(t.classList.contains("voteMinus")){removeVote(id);return;}
   if(c.author!==uid)return;
-  if(t.classList.contains("hidBtn")){patchCard(id,{hid:!c.hid});sfx("blip");return;}
+  if(t.classList.contains("hidBtn")){if(slipped(e))return;patchCard(id,{hid:!c.hid});sfx("blip");return;}
   if(t.classList.contains("tagBtn")){patchCard(id,{tag:((c.tag||0)+1)%6});sfx("blip");return;}
   if(c.img){patchCard(id,{img:null});return;}
   cardFileFor=id;cardFile.click();
@@ -2580,7 +2588,7 @@ function renderTray(){if(editLock){editPending=true;return;}
   $("trayCards").innerHTML=mine.map(c=>cardHTML(c,true)).join("");
   $("trayLabel").textContent=mine.length?`🤫 YOUR PRIVATE PILE (${mine.length}) — drag up to share`:"🤫 YOUR PRIVATE PILE — write here, drag up to share";
   document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDrag(st,st.dataset.id);if(prevT.has(st.dataset.id))st.style.animation="none";});
-  document.querySelectorAll("#trayCards .toBoardBtn").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(c)shareCard(b.dataset.id,S.cols[colOf(c)].id);});
+  document.querySelectorAll("#trayCards .toBoardBtn").forEach(b=>b.onclick=e=>{if(slipped(e))return;const c=S.cards[b.dataset.id];if(c)shareCard(b.dataset.id,S.cols[colOf(c)].id);});
   document.querySelectorAll("#trayCards .colTag").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(!c||!save("card_patch",{id:c.id,patch:{col:S.cols[(colOf(c)+1)%S.cols.length].id}}))return;renderTray();sfx("blip");});
   document.querySelectorAll("#trayCards .delBtn").forEach(b=>b.onclick=()=>delCard(b.dataset.id));
 }
