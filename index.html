@@ -242,6 +242,34 @@ body.draw #toolbar{transform:translateX(-50%) translateY(0);visibility:visible}
 .sticky.dragging{opacity:.25}
 .dragGhost{position:fixed;left:0;top:0;z-index:100;pointer-events:none;will-change:transform;box-shadow:10px 10px 0 rgba(34,29,26,.35);opacity:.95;margin:0;transition:none!important;animation:none!important}
 body.dragActive,body.dragActive *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
+.sticky{-webkit-touch-callout:none}
+/* a card carried by a finger: all of it lies over the page in #lift, so nothing on the page shifts */
+#lift{position:fixed;inset:0;z-index:99;overflow:hidden;pointer-events:none;font-weight:700;font-size:13px}
+#lift .dragGhost{position:absolute;max-width:none;max-height:190px;overflow:hidden}
+#lift.bar.far .dragGhost{opacity:.7}
+#lift .dragGhost.slip{width:150px!important;height:38px!important;padding:5px 9px;border-width:3px;opacity:1!important}
+#lift .slip>:not(.txt),#lift .slip::before{display:none}
+#lift .slip .txt{font-size:15px!important;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#liftTray{position:absolute;left:0;right:0;bottom:0;background:rgba(255,253,246,.82)}
+#liftTray::before{content:"";position:absolute;inset:5px;border:3px dashed var(--muted);border-radius:8px}
+#liftTray.hot::before{border:4px solid var(--ink)}
+#lift .pill{position:absolute;background:var(--ink);color:#fff;border-radius:999px;padding:4px 12px;white-space:nowrap}
+#liftTray .pill{left:16px;top:14px}
+#liftList{position:absolute;left:0;right:0;background:#fffdf6;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);padding:9px 12px 0}
+#liftSay{font-size:15px;line-height:20px;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:360px){#liftSay{font-size:13px}#tray #trayLabel{font-size:9.5px;line-height:15px}}
+#liftCols{display:grid;gap:6px;margin-top:14px}
+.liftRow{height:44px;min-width:0;display:flex;align-items:center;gap:8px;border:3px solid var(--ink);border-radius:10px;padding:0 10px;background:#fff}
+.liftRow.k0{background:var(--colA)}.liftRow.k1{background:var(--colB)}.liftRow.k2{background:var(--colC)}.liftRow.k3{background:var(--colD)}.liftRow.k4{background:var(--colE)}.liftRow.k5{background:var(--colF)}
+.liftRow span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.liftRow b{flex:none;background:var(--ink);color:#fff;border-radius:999px;font-size:11px;padding:2px 8px}
+.liftRow.here{border-style:dashed}.liftRow.gone{opacity:.35}
+.liftRow.hot{outline:3px solid var(--pink);box-shadow:inset 0 0 0 3px #fff;border-style:dashed}
+.liftStrip{position:absolute;left:0;right:0;height:44px;display:flex;align-items:center;justify-content:center;border:solid var(--ink);border-width:2px 0;background:repeating-linear-gradient(-45deg,var(--yel) 0 12px,#ffe07a 12px 24px)}
+#liftBar{position:absolute;z-index:101;height:12px;background:var(--pink);border:2px solid var(--ink);border-radius:999px}
+#liftBar .pill{left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;padding:1px 9px}
+#lift:not(.far) .liftStrip,#lift .off{display:none}
+@media(prefers-reduced-motion:no-preference){#liftList,#liftTray{animation:liftIn .15s ease-out}#lift .dragGhost{animation:liftIn .1s ease-out!important}@keyframes liftIn{0%{opacity:.3}}}
 .col.dropHot{outline:4px dashed var(--pink);outline-offset:-4px}
 .sticky.groupHot{outline:4px solid var(--pur);outline-offset:-4px}
 .stack{position:relative}
@@ -2497,11 +2525,16 @@ function startRegionPick(){
 /* ---------------- drag & drop ---------------- */
 let dragState=null;
 function bindDrag(el,id){
+  /* bound before any touch: a browser asks only then whether it has to wait with scrolling */
+  el.addEventListener("touchmove",e=>{if(lift&&lift.on&&e.cancelable)e.preventDefault();},{passive:false});
+  el.addEventListener("touchend",e=>{if(noTap&&e.cancelable)e.preventDefault();},{passive:false});
+  el.addEventListener("contextmenu",e=>{if(lift)e.preventDefault();});
   el.addEventListener("pointerdown",e=>{
-    if(e.pointerType==="touch")return; /* a finger only scrolls. A short swipe ends in pointerup, like a drop */
     if(document.body.classList.contains("draw"))return;
     if(document.body.classList.contains("locked"))return;
-    if(e.target.closest("button,textarea,canvas,input,select,a")&&!e.target.closest(".colTag"))return;
+    const touch=e.pointerType==="touch",t=touch&&document.elementFromPoint(e.clientX,e.clientY)||e.target; /* a touch close to a button gets that button as its target */
+    if(t.closest("button,textarea,canvas,input,select,a")&&!t.closest(".colTag"))return;
+    if(touch){holdCard(e,el,id);return;}
     dragState=window.__dbgDrag={id,el,sx:e.clientX,sy:e.clientY,started:false,ghost:null,drop:null};
     const move=ev=>{
       if(!dragState||ev.pointerId!==e.pointerId)return;
@@ -2574,6 +2607,142 @@ function updateDropTarget(ev){
     dragState.drop={type:"end",col:colIdOf(colEl)};
   }else keyed("none",()=>{});
 }
+/* ---------------- moving a card with a finger ---------------- */
+/* Held still for HOLD ms, a card is lifted; a finger that moves more than 8px before that only scrolls. Chrome keeps short
+   movements from touchmove, so pointermove is what counts. lift is the one move there can be, also while still holding (on:false).
+   Whatever goes wrong ends in endMove(), which changes nothing on the board unless the finger let go over a landing place. */
+const HOLD=350,coarse=matchMedia("(pointer:coarse)");
+if(coarse.matches)document.querySelector(".movesHint").textContent="Hold a card, then carry it to The Moves — it gets mirrored here.";
+let lift=null,noTap=false; /* noTap: the last touch lifted a card, so letting go is no tap */
+document.addEventListener("pointerdown",()=>{noTap=false;endMove("stop");},true); /* a second finger, or a first one whose end was never heard */
+document.addEventListener("click",e=>{if(noTap&&e.detail){e.preventDefault();e.stopPropagation();}},true);
+function holdCard(e,el,id){
+  if(!e.isPrimary||dragState)return;
+  const m=lift={id,el,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY,t0:e.timeStamp,heard:Date.now(),w:innerWidth,h:innerHeight,on:false,drop:null,ac:new AbortController()};
+  const on=(t,names,fn)=>names.split(" ").forEach(n=>t.addEventListener(n,fn,{capture:true,signal:m.ac.signal})),stop=()=>endMove("stop");
+  const early=ev=>ev.timeStamp-m.t0<HOLD,mine=ev=>ev.pointerId===e.pointerId;
+  on(document,"pointermove",ev=>{
+    if(!mine(ev))return;
+    if([...(ev.getCoalescedEvents?ev.getCoalescedEvents():[]),ev].some(p=>early(p)&&Math.hypot(p.clientX-m.sx,p.clientY-m.sy)>8)){endMove();return;} /* also when it is heard only after the lift */
+    m.x=ev.clientX;m.y=ev.clientY;m.heard=Date.now();if(m.on)aimCard();
+  });
+  on(document,"pointerup",ev=>{if(!mine(ev))return;if(!m.on||early(ev)){endMove();return;}m.x=ev.clientX;m.y=ev.clientY;checkMove();if(lift===m)try{aimCard();}finally{endMove("drop");}});
+  on(document,"pointercancel",ev=>{if(mine(ev))stop();});
+  on(document,"touchstart",ev=>{if(ev.touches.length>1)stop();});
+  on(el,"touchend touchcancel",()=>setTimeout(()=>{if(lift===m)stop();},50)); /* pointerup comes first. If it does not, nothing may land */
+  on(window,"resize orientationchange blur pagehide",ev=>{if(ev.target===window)stop();});
+  on(document,"visibilitychange freeze",stop);
+  m.timer=setTimeout(liftCard,HOLD);
+}
+const cannotMove=()=>document.hidden||document.body.classList.contains("draw")||!!document.querySelector(".modalBack.show");
+function liftCard(){
+  const m=lift,c=S.cards[m.id];
+  if(!m.el.isConnected)m.el=document.querySelector(`#board .sticky[data-id="${m.id}"],#trayCards .sticky[data-id="${m.id}"]`); /* drawn again meanwhile */
+  if(!c||!m.el||locked()||cannotMove()){endMove();return;}
+  m.shared=c.shared;m.x0=m.x;m.y0=m.y;m.top=$("tray").getBoundingClientRect().top;
+  const r=m.el.getBoundingClientRect(),head=Math.max(0,document.querySelector("header").getBoundingClientRect().bottom),cols=[...document.querySelectorAll("#board .col")].map(x=>x.getBoundingClientRect());
+  m.list=m.top-head<320||!cols.some((a,i)=>i&&Math.abs(a.top-cols[0].top)<5&&a.left>cols[0].left);
+  /* the drawing is left out of the copy, as with the mouse */
+  const g=m.ghost=m.el.cloneNode(true),b=m.box=document.createElement("div");
+  g.querySelectorAll("canvas,.rxPop").forEach(x=>x.remove());g.classList.add("dragGhost");g.style.width=r.width+"px";g.style.height=r.height+"px";
+  g.querySelector(".txt").style.fontSize=getComputedStyle(m.el.querySelector(".txt")).fontSize;
+  m.offX=m.x-r.left;m.offY=Math.min(m.y-r.top,170);
+  b.id="lift";b.className=m.list?"list":"bar";
+  b.innerHTML=`<div id="liftTray" style="top:${m.top}px"><span class="pill">${!c.shared?"Let go here: stays private":c.author===uid?"Let go here: back to private":"Let go here: back to its writer"}</span></div>`
+    +(m.list?listHTML(m.top):`<div class="liftStrip" style="top:${head}px">▲ rest here to scroll up</div><div class="liftStrip" style="top:${m.top-44}px">▼ rest here to scroll down</div><div id="liftBar" class="off"><span class="pill">Lands here</span></div><span class="pill off" id="liftMoves"></span>`);
+  m.head=head;b.appendChild(g);m.on=true;document.body.appendChild(b);
+  dragState=m;m.el.classList.add("dragging");document.body.classList.add("dragActive");
+  try{navigator.vibrate&&navigator.vibrate(10);}catch(e){}
+  m.timer=setInterval(()=>{checkMove();if(lift===m)aimCard();},100);
+  aimCard();
+}
+/* from the private area upwards: 16px where nothing happens, the columns, 14px, The Moves, the line on top. As many columns side by side as it takes to fit */
+function listHTML(bottom){
+  const n=S.cols.length,count=S.cols.map(()=>0);for(const c of Object.values(S.cards))if(c.shared)count[colOf(c)]++;
+  const high=k=>9+28+44+14+Math.ceil(n/k)*50-6+16+6;let k=1;while(k<n&&high(k)>bottom)k++;
+  return `<div id="liftList" style="top:${bottom-high(k)}px;height:${high(k)}px"><div id="liftSay"></div><div class="liftRow" data-act="1"><span>🎯 The Moves</span></div>
+    <div id="liftCols" style="grid-template-columns:repeat(${k},minmax(0,1fr))">${S.cols.map((c,i)=>`<div class="liftRow k${i%6}" data-col="${esc(c.id)}" data-n="${count[i]}"><span>${esc(c.name)}</span><b>${count[i]}</b></div>`).join("")}</div></div>`;
+}
+/* what the finger is over now, from the newest state. m.drop is set only where letting go does something */
+function aimCard(){
+  const m=lift,c=S.cards[m.id],{x,y,box}=m,inTray=y>=m.top,col=id=>S.cols.find(k=>k.id===id);
+  if(!m.far&&Math.hypot(x-m.x0,y-m.y0)>=24){m.far=true;m.first=m.list?rowAt(x,y):null;box.classList.add("far");}
+  let drop=null,strip=0;m.drop=null;
+  if(m.list){
+    const r=inTray?null:rowAt(x,y),at=c.shared?S.cols[colOf(c)].id:"";if(r!==m.first)m.first=null; /* the row that was under the finger at first counts only after the finger left it */
+    box.querySelectorAll("[data-col]").forEach(q=>{const here=q.dataset.col===at;q.classList.toggle("here",here);q.classList.toggle("gone",!col(q.dataset.col));q.querySelector("b").textContent=here?"is here now":q.dataset.n;});
+    if(m.far&&r&&r!==m.first)drop=r.dataset.act?{type:"action"}:r.matches(".here,.gone")?null:{type:"end",col:r.dataset.col};
+    box.querySelectorAll(".liftRow").forEach(q=>q.classList.toggle("hot",!!drop&&q===r));
+  }else if(m.far&&!inTray){
+    strip=y>=m.top-44?1:y>=m.head&&y<m.head+44?-1:0;
+    if(!strip&&y>=m.head)drop=boardPlace(m,x,y,col);
+  }
+  if(inTray&&m.far&&c.shared)drop={type:"tray"};
+  if(!m.list){
+    if(!drop||inTray){clearDropMarks();m.key="none";}
+    showBar(m,drop);
+  }
+  m.drop=drop;
+  const moves=c.shared?"Adds a copy to The Moves, the card stays":"Shares it and adds it to The Moves";
+  if(m.list)$("liftSay").textContent=!drop||drop.type==="tray"?(c.shared?"Carry it to a column to move it":"Carry it to a column to share it"):drop.type==="action"?moves:`Lands in ${col(drop.col).name}, at the end`;
+  else{
+    const l=$("liftMoves"),on=!!drop&&drop.type==="action";l.classList.toggle("off",!on);
+    if(on){const r=$("actionsPanel").getBoundingClientRect();l.textContent=moves;l.style.left=Math.max(8,Math.min(r.left+10,innerWidth-l.offsetWidth-8))+"px";l.style.top=Math.max(m.head+50,r.top+10)+"px";}
+  }
+  $("liftTray").classList.toggle("hot",!!drop&&drop.type==="tray");
+  const slip=m.list?!inTray||c.shared:!!strip,g=m.ghost;g.classList.toggle("slip",slip);
+  g.style.transform=slip?`translate3d(${x<innerWidth/2?x+24:x-174}px,${y-19}px,0) rotate(3deg)`:`translate3d(${x-m.offX}px,${y-m.offY}px,0) rotate(3deg)`;
+  if(strip!==m.strip){m.strip=strip;cancelAnimationFrame(m.raf);if(strip)restScroll(m,strip);}
+}
+const rowAt=(x,y)=>[...document.querySelectorAll("#lift .liftRow")].find(q=>{const r=q.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;})||null;
+/* the place on the board, found as for the mouse. Over the card itself nothing would change */
+function boardPlace(m,x,y,col){
+  updateDropTarget({clientX:x,clientY:y});let d=m.drop;if(!d||d.type==="action")return d;
+  const st=document.elementFromPoint(x,y).closest(".sticky");if(d.type==="tray"||st&&st.dataset.id===m.id||!col(d.col))return null;
+  const t=d.type==="insert"&&S.cards[d.targetId];
+  if(d.type==="insert"&&!(t&&t.shared&&S.cols[colOf(t)].id===d.col))d={type:"end",col:d.col}; /* that card is gone */
+  return d;
+}
+function showBar(m,d){
+  const b=$("liftBar"),onCol=!!d&&!!d.col;b.classList.toggle("off",!onCol);if(!onCol)return;
+  const box=document.querySelector(`#board .col[data-col="${d.col}"] .cards`),all=box.querySelectorAll(".sticky");
+  const st=d.type==="insert"?document.querySelector(`#board .sticky[data-id="${d.targetId}"]`):all[all.length-1],r=(st||box).getBoundingClientRect();
+  b.style.left=r.left+"px";b.style.width=r.width+"px";
+  b.style.top=Math.max(m.head+48,Math.min(m.top-60,!st?r.top+4:d.before?r.top-14:r.bottom+4))+"px";
+}
+/* 300ms of rest on a strip, then the board scrolls. The place is worked out again on the way */
+function restScroll(m,dir){
+  const t0=performance.now();let last=t0;
+  const step=t=>{if(lift!==m||m.strip!==dir)return;if(t-t0>300)window.scrollBy({top:dir*Math.min(50,t-last)*.5,behavior:"instant"});last=t;m.raf=requestAnimationFrame(step);};
+  m.raf=requestAnimationFrame(step);
+}
+/* no event alone decides whether a move goes on */
+function checkMove(){
+  const m=lift;if(!m||!m.on)return;const c=S.cards[m.id];
+  if(!c)endMove("gone");else if(locked())endMove("lock");
+  else if(c.shared!==m.shared||cannotMove()||innerWidth!==m.w||innerHeight!==m.h||Date.now()-m.heard>30000)endMove("stop");
+}
+/* asked by everything that draws cards: what ends the move ends it here, at once */
+function carrying(){checkMove();return !!lift&&lift.on;}
+/* the author hides the card that someone is carrying: its copy too, by finger and by mouse */
+function hideCarried(){const g=dragState&&dragState.ghost,c=g&&S.cards[dragState.id];if(c&&hidFromMe(c)&&!g.querySelector(".hidTxt"))coverCard(g);}
+/* changed in place: a touch ends when the element it began on is replaced */
+function coverCard(st){
+  const t=st.querySelector(".txt");t.className="txt hidTxt";t.textContent="Hidden card, hidden card, hidden card";
+  st.querySelectorAll(".cimg,.toAction").forEach(x=>x.remove());st.className=st.className.replace(/\btg\d/,"tg0").replace(/\blen[SML]\b/,"lenS");
+}
+/* the only way out of a move. why: "drop", or what stopped it, or nothing for a touch that was no move */
+function endMove(why){
+  const m=lift;if(!m)return;
+  lift=null;clearTimeout(m.timer);clearInterval(m.timer);cancelAnimationFrame(m.raf);m.ac.abort();
+  if(!m.on)return;
+  noTap=!!why;dragState=null;
+  m.box.remove();m.el.classList.remove("dragging");document.body.classList.remove("dragActive");clearDropMarks();
+  try{if(why==="drop"&&m.drop)applyDrop(m.id,m.drop);}finally{renderBoard();renderTray();renderActions();}
+  if(why==="stop")toast("Move stopped. The card is back where it was.");
+  else if(why==="gone")toast("The card you were moving was deleted.");
+  else if(why==="lock")notLocked();
+}
 function applyDrop(id,drop){
   const c=S.cards[id];if(!c)return;
   const patch={};
@@ -2611,12 +2780,12 @@ function applyDrop(id,drop){
 }
 /* ---------------- v5: private tray ---------------- */
 let trayWaits=false; /* a new layer would end the stroke someone is drawing on a private card: the pile is drawn again after it */
-function renderTray(){if(editLock){editPending=true;return;}
+function renderTray(){if(editLock||carrying()){editPending=true;return;}
   trayWaits=[...document.querySelectorAll("#trayCards .doodleCard")].some(cv=>cv._ink);if(trayWaits)return;
   const mine=Object.values(S.cards).filter(c=>!c.shared&&c.author===uid).sort(byOrd);
   const prevT=new Set([...document.querySelectorAll("#trayCards .sticky")].map(x=>x.dataset.id));
   $("trayCards").innerHTML=mine.map(c=>cardHTML(c,true)).join("");
-  $("trayLabel").textContent=mine.length?`🤫 YOUR PRIVATE PILE (${mine.length}) — drag up to share`:"🤫 YOUR PRIVATE PILE — write here, drag up to share";
+  $("trayLabel").textContent=mine.length?`🤫 YOUR PRIVATE PILE (${mine.length}) — ${coarse.matches?"hold a card to move it":"drag up to share"}`:"🤫 YOUR PRIVATE PILE — write here, "+(coarse.matches?"hold a card to move it":"drag up to share");
   document.querySelectorAll("#trayCards .sticky").forEach(st=>{bindDoodleCanvas(st.querySelector(".doodleCard"),st.dataset.id);repaintCardDoodles(st.dataset.id);bindDrag(st,st.dataset.id);if(prevT.has(st.dataset.id))st.style.animation="none";});
   document.querySelectorAll("#trayCards .toBoardBtn").forEach(b=>b.onclick=e=>{if(slipped(e))return;const c=S.cards[b.dataset.id];if(c)shareCard(b.dataset.id,S.cols[colOf(c)].id);});
   document.querySelectorAll("#trayCards .colTag").forEach(b=>b.onclick=()=>{const c=S.cards[b.dataset.id];if(!c||!save("card_patch",{id:c.id,patch:{col:S.cols[(colOf(c)+1)%S.cols.length].id}}))return;renderTray();sfx("blip");});
@@ -2943,9 +3112,9 @@ function groupRuns(list){
   }
   return runs;
 }
-/* while someone types, the board waits with drawing itself again. A card hidden meanwhile must not: only that one is replaced */
-function hideNow(){document.querySelectorAll("#board .sticky").forEach(st=>{const c=S.cards[st.dataset.id];if(!c||!hidFromMe(c))return;if(!st.querySelector(".hidTxt"))st.outerHTML=cardHTML(c);repaintCardDoodles(c.id);});}
-function renderBoard(){if(editLock){editPending=true;hideNow();return;}
+/* while someone types or carries a card by finger, the board waits with drawing itself again. A card hidden meanwhile must not: only that one is replaced */
+function hideNow(){document.querySelectorAll("#board .sticky").forEach(st=>{const c=S.cards[st.dataset.id];if(!c||!hidFromMe(c))return;if(!st.querySelector(".hidTxt")){if(lift&&lift.el===st)coverCard(st);else st.outerHTML=cardHTML(c);}repaintCardDoodles(c.id);});}
+function renderBoard(){hideCarried();if(editLock||carrying()){editPending=true;hideNow();return;}
   const prevIds=new Set([...document.querySelectorAll("#board .sticky")].map(x=>x.dataset.id)),sY=window.scrollY,sX=window.scrollX,bSL=$("board").scrollLeft,bST=$("board").scrollTop;const scs=[...document.querySelectorAll("#board .col,#board .cards")].map(x=>[x.scrollTop]);
   const tpl=curTpl();
   const byCol=tpl.cols.map(()=>[]);
@@ -3020,7 +3189,7 @@ function cardHTML(c,tray){
     ${tray?`<div class="doodleClip"><canvas class="doodleCard"></canvas></div>`:`<canvas class="doodleCard"></canvas>`}
   </div>`;
 }
-function renderActions(){if(editLock){editPending=true;return;}
+function renderActions(){if(editLock||carrying()){editPending=true;return;}
   const list=Object.values(S.actions);
   const ACC=["A","B","C","D","E","F"];
   $("actionList").innerHTML=list.length?list.map(a=>`
@@ -4032,7 +4201,7 @@ document.addEventListener("click",e=>{
     {t:"Welcome to Retro Riot! 🎪",x:"A quick tour of the real board. Use Next and Back, or Skip any time. You can reopen it with the 🧭 Guide button."},
     {s:"#iceBar",t:"Warm-up",x:"Every retro starts with a warm-up question. Type your answer in the box and everyone sees it."},
     {s:"#tray",t:"Your private pile",x:"Write your thoughts here first. Only you see this pile until you place a card on the board. Press Enter to add one. Type : for emojis."},
-    {s:"#board",t:"Drag cards to columns",x:"Drag a card from your pile into a column to share it with the team. Click the text of your own card to edit it."},
+    coarse.matches?{s:"#board",t:"Move cards to columns",x:"Hold a card, then carry it to a column to share it with the team. Tap the text of your own card to edit it."}:{s:"#board",t:"Drag cards to columns",x:"Drag a card from your pile into a column to share it with the team. Click the text of your own card to edit it."},
     {s:"#board .col h2",t:"Column labels",x:"The label at the top of each column says what goes in it. Rename them, add or remove columns, or pick another template with the ✏️ Edit button."},
     {s:"#editTplBtn",t:"Edit, and the Font",x:"Edit opens the template editor: rename the column labels there. The 🔤 Font button (handwriting style for the whole board) now lives inside it too."},
     {s:"#actionsPanel",t:"The Moves",x:"Agreed next steps live here. Add a move, edit your own, and tick it off when done."},
