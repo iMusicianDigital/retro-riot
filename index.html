@@ -1945,13 +1945,10 @@ function animateTplSpin(idx){
   })(performance.now());
 }
 
-/* ---------------- v9: padding that only exists when needed ---------------- */
+/* ---------------- v9: padding for the private pile, so that the page can scroll clear of it ---------------- */
 function fitPad(){
-  const tray=$("tray"),ft=document.querySelector("footer");if(!tray||!ft)return;
-  const trayH=tray.getBoundingClientRect().height+12;
-  const contentBottom=ft.getBoundingClientRect().bottom+scrollY+16;
-  const pad=innerWidth>640&&innerWidth<=900?trayH:Math.max(0,Math.min(trayH,contentBottom+trayH-innerHeight)); /* tablets: always, new cards do not call this */
-  document.body.style.paddingBottom=pad.toFixed(0)+"px";
+  const tray=$("tray");if(!tray)return;
+  document.body.style.paddingBottom=(tray.getBoundingClientRect().height+12).toFixed(0)+"px"; /* always: new cards do not call this */
 }
 window.addEventListener("resize",fitPad);
 
