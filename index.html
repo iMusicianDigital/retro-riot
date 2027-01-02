@@ -1781,13 +1781,15 @@ function removeVote(id){const c=S.cards[id];if(!c)return;if(locked())return;setM
 const hidFromMe=c=>!!c.hid&&c.author!==uid;
 const inkHid=target=>!!S.cards[target]&&hidFromMe(S.cards[target]); /* the drawing on a hidden card is hidden too. "board" is never a card */
 function cardToAction(id,done){
-  const c=S.cards[id];if(!c)return;
+  const c=S.cards[id];if(!c||!c.shared&&c.author!==uid)return; /* only from a card on the board, or my own */
   if(hidFromMe(c)){toast("🙈 This card is hidden until its author reveals it.");return;}
   if(c.hid){
     if(locked()){toast("🔒 The retro is read-only right now.");return;}
     askYN("This will reveal your hidden card to everyone. Turn it into an action item?",()=>{if(locked()){toast("🔒 The retro is read-only right now.");return;}patchCard(id,{hid:false});cardToAction(id,done);});
     return;
   }
+  /* a private card is shared first */
+  if(!c.shared&&!save("card_patch",{id,patch:{shared:true,col:S.cols[colOf(c)].id,group:null,ord:sNow()}}))return;
   const action={id:nid("a"),text:c.text,author:c.author,authorName:c.authorName||"",col:S.cols[colOf(c)].id,owner:"Team",due:"",done:false};
   if(!save("action_add",{action}))return;
   renderActions();
@@ -2758,8 +2760,7 @@ function applyDrop(id,drop){
   const c=S.cards[id];if(!c)return;
   const patch={};
   if(drop.type==="action"){
-    cardToAction(id,c=>{
-    if(!c.shared)save("card_patch",{id,patch:{shared:true,col:S.cols[colOf(c)].id,group:null,ord:sNow()}});
+    cardToAction(id,()=>{
     renderBoard();renderTray();toast("Mirrored into The Moves 🎯");sfx("blip");});return;
   }
   if(drop.type==="tray"){
