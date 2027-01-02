@@ -985,6 +985,11 @@ const people = {};
 let sortByVotes = false;
 
 const $ = id=>document.getElementById(id);
+/* stored data: these never throw, also when the browser refuses it or has no room. tab: kept for this tab only */
+const disk=tab=>tab?sessionStorage:localStorage;
+const stGet=(k,tab)=>{try{return disk(tab).getItem(k);}catch(e){return null;}};
+const stSet=(k,v,tab)=>{try{disk(tab).setItem(k,v);return true;}catch(e){return false;}};
+const stDel=(k,tab)=>{try{disk(tab).removeItem(k);return true;}catch(e){return false;}};
 const esc = s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const colorFor = id=>{let h=0;for(const ch of id)h=(h*31+ch.charCodeAt(0))>>>0;return `hsl(${h%360},60%,48%)`};
 const initials = n=>n.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
@@ -1047,7 +1052,7 @@ function joinSay(txt,start,busy){$("joinMsg").textContent=txt;$("joinMsg").style
   $("roomInput").value=linkRoom;linkShown=$("roomInput").value.trim();
   if(linkRoom&&!goodLink())joinSay(NOKEY);
   /* name is remembered per tab only (reload), never across tabs: an invite link must not pre-fill someone else's name */
-  try{const n=sessionStorage.getItem("retroName");if(n)$("nameInput").value=n;}catch(e){}
+  const n=stGet("retroName",true);if(n)$("nameInput").value=n;
   $("joinBtn").onclick = ()=>doJoin();
   $("joinStart").onclick = ()=>{$("roomInput").value=linkShown;doJoin(true);};
   $("nameInput").addEventListener("keydown",e=>{if(e.key==="Enter")doJoin();});
@@ -1058,7 +1063,7 @@ async function doJoin(start){
   const name = $("nameInput").value.trim();
   if(!name){$("nameInput").focus();return;}
   myName = name;
-  try{sessionStorage.setItem("retroName",name);}catch(e){}
+  stSet("retroName",name,true);
   const typed=$("roomInput").value.trim(),own=linkRoom&&typed===linkShown;let k;
   if(own){if(!goodLink()){joinSay(NOKEY);return;}room=linkRoom;k=linkKey();}
   else{
@@ -1085,12 +1090,12 @@ async function claimId(){
     navigator.locks.request("rr_id|"+room+"|"+id,wait?{signal:AbortSignal.timeout(wait)}:{ifAvailable:true},l=>{if(!l)return res(false);res(true);return new Promise(()=>{});}).catch(()=>res(false));
   });
   if(claimId.room===room)return;
-  const ids=()=>{try{return (JSON.parse(localStorage.getItem(kept))||[]).filter(okId);}catch(e){return [];}};
-  let id=null,last=null;try{last=sessionStorage.getItem(mine);}catch(e){}
+  const ids=()=>{try{return (JSON.parse(stGet(kept))||[]).filter(okId);}catch(e){return [];}};
+  let id=null;const last=stGet(mine,true);
   if(okId(last)&&await hold(last,2000))id=last;
   else if(navigator.locks)for(const x of ids())if(x!==last&&await hold(x)){id=x;break;}
-  if(!id){id=nid("u");await hold(id);try{localStorage.setItem(kept,JSON.stringify([...ids(),id]));}catch(e){}}
-  try{sessionStorage.setItem(mine,id);}catch(e){}
+  if(!id){id=nid("u");await hold(id);stSet(kept,JSON.stringify([...ids(),id]));}
+  stSet(mine,id,true);
   uid=id;claimId.room=room;
 }
 
@@ -1099,18 +1104,15 @@ let lost=[],box={},keepWarned=false,holdT=null;
 const boxName=()=>"rr_box|"+room+"|"+uid;
 /* box: the board (run) and the number (seq) my waiting changes belong to */
 async function openBox(){
-  let b=null;try{b=JSON.parse(localStorage.getItem(boxName()));}catch(e){}
+  let b=null;try{b=JSON.parse(stGet(boxName()));}catch(e){}
   outbox=[];lost=[];box=b&&typeof b==="object"?b:{};
   const read=async l=>{const r=[];for(const [id,s,why] of Array.isArray(l)?l:[]){let blob;try{blob=unb64u(s);}catch(e){continue;}const ch=await unseal("op",blob,id);if(ch)r.push({id,ch,blob,s,why});}return r;};
   outbox=await read(box.out);lost=await read(box.lost);
 }
 function keepBox(){
   const row=e=>[e.id,e.s=e.s||b64u(e.blob),e.why],out=outbox.filter(e=>e.blob).map(row);
-  try{
-    if(out.length||lost.length)localStorage.setItem(boxName(),JSON.stringify({run:run||box.run,seq:Math.max(last,box.seq||0),out,lost:lost.filter(e=>e.blob).map(row)}));
-    else localStorage.removeItem(boxName());
-    keepWarned=false;
-  }catch(e){if(!keepWarned)toast("⚠️ This browser can't store your changes. Keep this tab open until the status says saved.");keepWarned=true;}
+  const ok=out.length||lost.length?stSet(boxName(),JSON.stringify({run:run||box.run,seq:Math.max(last,box.seq||0),out,lost:lost.filter(e=>e.blob).map(row)})):stDel(boxName());
+  if(!ok&&!keepWarned)toast("⚠️ This browser can't store your changes. Keep this tab open until the status says saved.");keepWarned=!ok;
 }
 /* a change to the board, to be saved; false if it is not one. send() below is for live messages, which nobody saves */
 function save(t,p){
@@ -1633,7 +1635,7 @@ $("trayInput").addEventListener("paste",async e=>{
   try{const img=await shrinkImg(it.getAsFile());if(!notLocked())return;const text=$("trayInput").value.trim()||"📷";$("trayInput").value=text;addCard();const mine=Object.values(S.cards).filter(c=>c.author===uid&&!c.shared).sort((a,b)=>b.ts-a.ts)[0];if(mine)patchCard(mine.id,{img});}catch(err){toast("Couldn't use that picture.");}
 });
 /* ---------------- v4: sounds ---------------- */
-let AC=null, soundOn=localStorage.getItem("rr_sound")!=="off";
+let AC=null, soundOn=stGet("rr_sound")!=="off";
 function sfx(kind){
   if(!soundOn)return;
   try{
@@ -1684,7 +1686,7 @@ function cuckooAlarm(){
 window.cuckooAlarm=cuckooAlarm;window.stopCuckoo=stopCuckoo;
 const SPK_ON='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>',SPK_OFF='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><line x1="15" y1="9" x2="21" y2="15"/><line x1="21" y1="9" x2="15" y2="15"/></svg>';
 $("soundBtn").innerHTML=soundOn?SPK_ON:SPK_OFF;
-$("soundBtn").onclick=()=>{soundOn=!soundOn;localStorage.setItem("rr_sound",soundOn?"on":"off");$("soundBtn").innerHTML=soundOn?SPK_ON:SPK_OFF;if(window.musicSync)musicSync();};
+$("soundBtn").onclick=()=>{soundOn=!soundOn;stSet("rr_sound",soundOn?"on":"off");$("soundBtn").innerHTML=soundOn?SPK_ON:SPK_OFF;if(window.musicSync)musicSync();};
 
 /* ---------------- v4: floating reactions ---------------- */
 function floatRx(id,emoji){
@@ -1817,9 +1819,9 @@ $("timeUpPlus").onclick=addExtraMinute;
 $("timeUpClose").onclick=()=>{$("timeUpModal").classList.remove("show");stopCuckoo();};
 /* once per end time, also after a refresh, and only right after it */
 function ringOnce(end){
-  const k="rr_rung|"+room;let was=window.__lastUpShown;try{was=was||+sessionStorage.getItem(k);}catch(e){}
+  const k="rr_rung|"+room;let was=window.__lastUpShown;was=was||+stGet(k,true);
   if(was===end||sNow()-end>=30000)return;
-  window.__lastUpShown=end;try{sessionStorage.setItem(k,end);}catch(e){}
+  window.__lastUpShown=end;stSet(k,end,true);
   if(soundOn&&!cuckooAlarm())beep();
   showTimeUp();
 }
@@ -2129,8 +2131,8 @@ const WHEEL_THEMES={
   ink:{n:"🖤 Ink",c:["#221d1a","#fffdf6"],a:"#ffd23f"}
 };
 const WHEEL_DUR={quick:4000,normal:7500,long:13000};
-const wheelCfg=Object.assign({dur:"normal",theme:"riot",tick:true,auto:false},(()=>{try{return JSON.parse(localStorage.getItem("rr_wheel")||"{}")}catch(e){return{}}})());
-function saveWheelCfg(){try{localStorage.setItem("rr_wheel",JSON.stringify(wheelCfg));}catch(e){}}
+const wheelCfg=Object.assign({dur:"normal",theme:"riot",tick:true,auto:false},(()=>{try{return JSON.parse(stGet("rr_wheel")||"{}")}catch(e){return{}}})());
+function saveWheelCfg(){stSet("rr_wheel",JSON.stringify(wheelCfg));}
 let wheelRun=null,wheelSpinsSeen={};
 function lumOf(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255;return(0.299*r+0.587*g+0.114*b)/255;}
 function sliceColor(i,th){const T=WHEEL_THEMES[th]||WHEEL_THEMES.riot;return T.c[i%T.c.length];}
@@ -2804,8 +2806,8 @@ $("fontBtn").onclick=()=>{renderFont();$("fontModal").classList.add("show");};
   const applyH=nh=>{tray.style.height=nh+"px";fitPad();};
   grip.addEventListener("pointerdown",e=>{drag={y:e.clientY,h:tray.getBoundingClientRect().height};grip.setPointerCapture(e.pointerId);e.preventDefault();});
   grip.addEventListener("pointermove",e=>{if(!drag)return;applyH(Math.max(96,Math.min(innerHeight*0.55,drag.h+(drag.y-e.clientY))));});
-  grip.addEventListener("pointerup",()=>{if(!drag)return;localStorage.setItem("rr_trayH",tray.style.height);drag=null;});
-  const saved=localStorage.getItem("rr_trayH");if(saved){const nh=parseInt(saved,10);if(nh)applyH(nh);}
+  grip.addEventListener("pointerup",()=>{if(!drag)return;stSet("rr_trayH",tray.style.height);drag=null;});
+  const saved=stGet("rr_trayH");if(saved){const nh=parseInt(saved,10);if(nh)applyH(nh);}
 })();
 $("fontCloseBtn").onclick=()=>$("fontModal").classList.remove("show");
 
@@ -2838,8 +2840,8 @@ const FXTABS=[
 ];
 const FXKINDS=Object.fromEntries(FXTABS.flatMap(t=>t[3]));
 let fxTimes=[];
-function tryFireFx(kind){const now=Date.now();fxTimes=fxTimes.filter(t=>now-t<10000);if(fxTimes.length>=5){toast("⏳ Easy — max 5 effects per 10 seconds");return;}fxTimes.push(now);myFx=kind;localStorage.setItem("rr_fx",kind);renderFxBtn();fireFx(kind);send("confetti",{fx:kind});}
-let myFx=localStorage.getItem("rr_fx")||"confetti";
+function tryFireFx(kind){const now=Date.now();fxTimes=fxTimes.filter(t=>now-t<10000);if(fxTimes.length>=5){toast("⏳ Easy — max 5 effects per 10 seconds");return;}fxTimes.push(now);myFx=kind;stSet("rr_fx",kind);renderFxBtn();fireFx(kind);send("confetti",{fx:kind});}
+let myFx=stGet("rr_fx")||"confetti";
 function fxLabel(){return (FXKINDS[myFx]||FXKINDS.confetti).split(" ")[0];}
 function renderFxBtn(){$("confettiBtn").querySelector(".fxIcon").textContent=fxLabel();}
 let fxTab=null;
@@ -3060,7 +3062,7 @@ setInterval(renderCursors,1500);
 /* ---------------- render ---------------- */
 /* ---------------- v7: participants + spirit animals ---------------- */
 const AVATARS=["🦊","🐼","🐸","🦁","🐯","🐨","🐷","🐰","🐙","🦉","🐝","🦄","🦖","🐵","🐹","🦔","🐳","🦜","🦩","🦥","🦦","🦨","🦕","🐊","🦈","🐡","🦀","🦋","🐧","🦆","🐺","🦝","🐮","🐶","🐱","🐻","🦙","🦒","🐘","🐢","🦑","🐬","🐭","🐍","🦎","🦚","🐌","🤖","👽","👾","💩","🤡","🥸","🎃"];
-let myAvatar=localStorage.getItem("rr_avatar")||null;
+let myAvatar=stGet("rr_avatar")||null;
 const AV_ROW=["🦊","🐼","🐸","🦄","🐙"];
 let joinAvOpen=false;
 function renderJoinAv(){
@@ -3069,7 +3071,7 @@ function renderJoinAv(){
   if(!joinAvOpen&&myAvatar&&!list.includes(myAvatar))list=[myAvatar,...list.slice(0,4)];
   g.innerHTML=list.map(a=>`<button type="button" class="avPick ${myAvatar===a?"cur":""}" data-a="${a}">${a}</button>`).join("")
     +`<button type="button" class="avPick avMore" title="${joinAvOpen?"Show fewer":"Show the whole zoo"}">${joinAvOpen?"less":"more"}</button>`;
-  g.querySelectorAll(".avPick[data-a]").forEach(b=>b.onclick=()=>{myAvatar=myAvatar===b.dataset.a?null:b.dataset.a;if(myAvatar)localStorage.setItem("rr_avatar",myAvatar);else localStorage.removeItem("rr_avatar");renderJoinAv();sfx("blip");});
+  g.querySelectorAll(".avPick[data-a]").forEach(b=>b.onclick=()=>{myAvatar=myAvatar===b.dataset.a?null:b.dataset.a;if(myAvatar)stSet("rr_avatar",myAvatar);else stDel("rr_avatar");renderJoinAv();sfx("blip");});
   g.querySelector(".avMore").onclick=()=>{joinAvOpen=!joinAvOpen;renderJoinAv();sfx("blip");};
 }
 renderJoinAv();
@@ -3080,7 +3082,7 @@ function renderWhoPop(){
   $("avGrid").innerHTML=AVATARS.map(a=>`<button class="avPick ${myAvatar===a?"cur":""}" data-a="${a}">${a}</button>`).join("");
   document.querySelectorAll(".avPick").forEach(b=>b.onclick=()=>{
     myAvatar=myAvatar===b.dataset.a?null:b.dataset.a;
-    if(myAvatar)localStorage.setItem("rr_avatar",myAvatar);else localStorage.removeItem("rr_avatar");
+    if(myAvatar)stSet("rr_avatar",myAvatar);else stDel("rr_avatar");
     people[uid].avatar=myAvatar;
     sendMe();
     renderPeople();sfx("blip");
@@ -4179,9 +4181,9 @@ document.addEventListener("click",e=>{
   tab.onclick=()=>{const on=!document.body.classList.contains("fbShow");if(!on&&typeof setFbMode==="function"&&fbMode)setFbMode(false);show(on);};
   document.body.appendChild(tab);
   const q=new URLSearchParams(location.search);
-  if(q.get("feedback")==="1")localStorage.setItem("rr_fb","1");
-  const show=on=>{document.body.classList.toggle("fbShow",on);localStorage.setItem("rr_fb",on?"1":"0");};
-  if(localStorage.getItem("rr_fb")==="1")show(true);
+  if(q.get("feedback")==="1")stSet("rr_fb","1");
+  const show=on=>{document.body.classList.toggle("fbShow",on);stSet("rr_fb",on?"1":"0");};
+  if(stGet("rr_fb")==="1")show(true);
   window.__showFb=()=>show(true);
   document.addEventListener("keydown",e=>{
     if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==="F"||e.key==="f"||e.code==="KeyF")){
@@ -4236,18 +4238,18 @@ document.addEventListener("click",e=>{
     if(el&&ok(el)){const r=el.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)el.scrollIntoView({block:"center"});}
     place();setTimeout(place,120);
   }
-  function start(){on=true;$("tourBlock").style.display="block";$("tourOffer").style.display="none";localStorage.setItem("rr_tour","1");const sp=$("tourSpot");sp.style.display="block";sp.style.left="12px";sp.style.top="12px";sp.style.width=Math.max(40,innerWidth-24)+"px";sp.style.height=Math.max(40,innerHeight-24)+"px";setTimeout(()=>go(0),70);}
-  function stop(){on=false;$("tourBlock").style.display="none";$("tourSpot").style.display="none";$("tourCard").style.display="none";localStorage.setItem("rr_tour","1");}
+  function start(){on=true;$("tourBlock").style.display="block";$("tourOffer").style.display="none";stSet("rr_tour","1");const sp=$("tourSpot");sp.style.display="block";sp.style.left="12px";sp.style.top="12px";sp.style.width=Math.max(40,innerWidth-24)+"px";sp.style.height=Math.max(40,innerHeight-24)+"px";setTimeout(()=>go(0),70);}
+  function stop(){on=false;$("tourBlock").style.display="none";$("tourSpot").style.display="none";$("tourCard").style.display="none";stSet("rr_tour","1");}
   $("guideBtn").onclick=start;
   $("tourNext").onclick=()=>{if(i>=STEPS.length-1)stop();else go(i+1)};
   $("tourBack").onclick=()=>go(i-1);$("tourSkip").onclick=stop;
   let offerT=null;
   function stopOfferTimer(){if(offerT){clearInterval(offerT);offerT=null;}}
   function startOfferTimer(){stopOfferTimer();let n=30;$("tourOfferCount").textContent=n;
-    offerT=setInterval(()=>{n--;$("tourOfferCount").textContent=Math.max(0,n);if(n<=0){stopOfferTimer();$("tourOffer").style.display="none";localStorage.setItem("rr_tour","1");}},1000);}
+    offerT=setInterval(()=>{n--;$("tourOfferCount").textContent=Math.max(0,n);if(n<=0){stopOfferTimer();$("tourOffer").style.display="none";stSet("rr_tour","1");}},1000);}
   window.__tourOfferTimerStop=stopOfferTimer;
   $("tourOfferGo").onclick=()=>{stopOfferTimer();start();};
-  $("tourOfferNo").onclick=()=>{stopOfferTimer();$("tourOffer").style.display="none";localStorage.setItem("rr_tour","1")};
+  $("tourOfferNo").onclick=()=>{stopOfferTimer();$("tourOffer").style.display="none";stSet("rr_tour","1")};
   addEventListener("resize",place);
   document.addEventListener("keydown",e=>{if(!on)return;if(e.key==="Escape")stop();else if(e.key==="ArrowRight")$("tourNext").click();else if(e.key==="ArrowLeft")$("tourBack").click();},true);
   window.__tour={start,stop};
@@ -4258,7 +4260,7 @@ document.addEventListener("click",e=>{
     let left=r.left+r.width/2-w/2;left=Math.max(8,Math.min(left,innerWidth-w-8));
     o.style.top=top+"px";o.style.left=left+"px";o.style.right="auto";}
   addEventListener("resize",placeOffer);addEventListener("scroll",placeOffer,true);
-  const offer=()=>{if(localStorage.getItem("rr_tour"))return;if(getComputedStyle($("app")).display==="none")return setTimeout(offer,800);setTimeout(()=>{if(!localStorage.getItem("rr_tour")&&!on){$("tourOffer").style.display="block";placeOffer();startOfferTimer()}},1500)};
+  const offer=()=>{if(stGet("rr_tour"))return;if(getComputedStyle($("app")).display==="none")return setTimeout(offer,800);setTimeout(()=>{if(!stGet("rr_tour")&&!on){$("tourOffer").style.display="block";placeOffer();startOfferTimer()}},1500)};
   offer();
 })();
 
@@ -4366,7 +4368,7 @@ function pongLoop(){
 function arkStart(){
   G.ark={bricks:[],px:200,bx:240,by:270,bvx:0,bvy:0,lives:3,score:0,level:1};
   arkLevel(1);
-  $("gameScore").textContent="Score 0 · Lives 3 · Level 1 · Best "+(+(localStorage.getItem("rr_ark_best")||0));
+  $("gameScore").textContent="Score 0 · Lives 3 · Level 1 · Best "+(+(stGet("rr_ark_best")||0));
 }
 function arkLevel(lv){
   const a=G.ark,cols=8,rows=4,bw=52,bh=16,gap=6,ox=(480-(cols*bw+(cols-1)*gap))/2,oy=42;
@@ -4394,10 +4396,10 @@ function arkLoop(){
       if(a.bricks.every(b=>!b.alive)){arkLevel(a.level+1);toast("🧱 Level "+a.level);sfx("tada");}
       if(a.by>332){
         a.lives--;sfx("pop");
-        if(a.lives<=0){G.over=true;const best=+(localStorage.getItem("rr_ark_best")||0);if(a.score>best){localStorage.setItem("rr_ark_best",a.score);toast("🏆 New best: "+a.score+"!");sfx("tada");}else toast("Game over — score "+a.score);}
+        if(a.lives<=0){G.over=true;const best=+(stGet("rr_ark_best")||0);if(a.score>best){stSet("rr_ark_best",a.score);toast("🏆 New best: "+a.score+"!");sfx("tada");}else toast("Game over — score "+a.score);}
         else{a.bx=240;a.by=270;a.bvx=(Math.random()<.5?-1:1)*140;a.bvy=-(160+a.level*25);}
       }
-      $("gameScore").textContent=`Score ${a.score} · Lives ${a.lives} · Level ${a.level} · Best ${Math.max(+(localStorage.getItem("rr_ark_best")||0),a.score)}`;
+      $("gameScore").textContent=`Score ${a.score} · Lives ${a.lives} · Level ${a.level} · Best ${Math.max(+(stGet("rr_ark_best")||0),a.score)}`;
     }
     if(a){
       ctx.fillStyle="#1b1730";ctx.fillRect(0,0,480,320);
