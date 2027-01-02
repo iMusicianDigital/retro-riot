@@ -284,7 +284,11 @@ body.dragActive,body.dragActive *{user-select:none!important;-webkit-user-select
 .hidBtn,.tagBtn,.imgBtn,.voteMinus{border:2px solid transparent;background:none;font-size:12px;padding:0 3px;border-radius:6px;cursor:pointer}
 .tagBtn:hover,.imgBtn:hover,.voteMinus:hover{border-color:var(--ink);background:var(--yel)}
 .voteMinus{font-weight:800;margin-left:auto;font-size:14px}.voteMinus+.voteBtn{margin-left:0}
-.cardTools{position:absolute;right:4px;top:-3px;display:flex;gap:2px;opacity:0;transition:opacity .12s;z-index:6;background:#fffdf6;border:2px solid var(--ink);border-radius:8px;padding:0 2px}.sticky:hover .cardTools{opacity:1}@media(hover:none){.cardTools{opacity:1}}
+/* below the text: at the end of the reaction row on the board, in a row of its own in the private area */
+.cardTools{position:relative;display:flex;gap:2px;width:max-content;margin-left:auto;z-index:6;background:#fffdf6;border:2px solid var(--ink);border-radius:8px;padding:0 2px}.cardTools button{min-width:28px;min-height:24px}.meta+.cardTools{margin-top:10px}
+/* with a mouse they show on the board only when it is over the card or a key reaches them. ::after covers them until 150ms later: a tap first counts as mouse over and would then press a button nobody saw */
+@media(hover:hover){.rxRow .cardTools{opacity:0;transition:opacity .12s}.rxRow .cardTools::after{content:"";position:absolute;inset:-2px}
+.sticky:hover .rxRow .cardTools,.rxRow .cardTools:focus-within{opacity:1}.sticky:hover .cardTools::after,.cardTools:focus-within::after{visibility:hidden;transition:visibility 0s .15s}}
 .cimg{display:block;max-width:100%;max-height:150px;border:2px solid var(--ink);border-radius:8px;margin-top:6px;object-fit:cover;pointer-events:none}
 .sticky.tg1{box-shadow:inset 12px 0 0 #2fbf71,4px 4px 0 var(--ink)}.sticky.tg2{box-shadow:inset 12px 0 0 #ffcf33,4px 4px 0 var(--ink)}.sticky.tg3{box-shadow:inset 12px 0 0 #3b8cff,4px 4px 0 var(--ink)}.sticky.tg4{box-shadow:inset 12px 0 0 #ff4f9a,4px 4px 0 var(--ink)}.sticky.tg5{box-shadow:inset 12px 0 0 #8a4dff,4px 4px 0 var(--ink)}
 .sticky[class*=" tg"]:not(.tg0){padding-left:22px}
@@ -308,7 +312,7 @@ body.locked .toAction,body.locked .voteBtn,body.locked .voteMinus,body.locked .d
 #readyModal .modal{max-width:420px;text-align:center}
 .sortPill{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;font-family:var(--ui);cursor:pointer;box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
 .sortPill:hover{background:var(--yel)}.sortPill.on{background:var(--pur);color:#fff}.sortPill:active{transform:translate(2px,2px);box-shadow:none}
-.rxRow{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.rxRow{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px}.rxRow .cardTools{margin-top:-2px;margin-bottom:-8px}
 .rxChip{border:2px solid var(--ink);background:#fff;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;box-shadow:2px 2px 0 var(--ink);transition:transform .1s}
 .rxChip:hover{transform:scale(1.12) rotate(-2deg)}
 .rxChip.mine{background:var(--yel)}
@@ -557,7 +561,7 @@ header>.btn.iconBig svg{width:24px;height:24px}
 #trayCards .doodleClip{position:absolute;inset:0;z-index:4;overflow:hidden;border-radius:9px;pointer-events:none}
 /* ::after keeps room for the side buttons; it takes a line of its own only when the last card would be under them */
 @media(max-width:900px){#tray{height:288px}#trayCards::after{content:"";flex:0 1 256px;height:50px}}
-@media(max-width:640px){#tray{height:240px;min-height:240px}#trayCards{--row0:199px}#trayInWrap{width:140px;margin-bottom:64px}#trayInput{width:100%;flex:1;padding:6px 9px;line-height:1.25}#trayInput::placeholder{font-size:15px}#trayAddBtn{font-size:11px;padding:6px 4px}}
+@media(max-width:640px){#tray{height:240px;min-height:240px}#trayCards{--row0:199px;padding-top:7px;padding-bottom:3px}#trayCards .sticky{margin-top:3px;padding-bottom:8px}#trayInWrap{width:140px;margin-bottom:64px}#trayInput{width:100%;flex:1;padding:6px 9px;line-height:1.25}#trayInput::placeholder{font-size:15px}#trayAddBtn{font-size:11px;padding:6px 4px}}
 @media(max-width:900px){#rail{top:auto;bottom:12px;right:12px;flex-direction:row;z-index:26}}
 </style>
 </head>
@@ -3170,11 +3174,11 @@ function cardHTML(c,tray){
   const chips=tray?"":Object.entries(rx).filter(([,m])=>Object.keys(m).length).map(([e,m])=>
     `<button class="rxChip ${m[uid]?"mine":""}" data-id="${id}" data-e="${esc(e)}">${esc(e)} ${Object.keys(m).length}</button>`).join("");
   const cols=curTpl().cols;
+  const tools=own?`<span class="cardTools"><button class="hidBtn" data-id="${id}" title="${c.hid?"Reveal this card to everyone":"Hide this card from others (stays hidden when you drag it to the board)"}">${c.hid?"👁️":"🙈"}</button><button class="tagBtn" data-id="${id}" title="Colour tag: click to cycle (e.g. green = process, yellow = team)">🎨</button><button class="imgBtn" data-id="${id}" title="${c.img?"Remove the picture":"Add a picture"}">${c.img?"🗑️":"🖼️"}</button></span>`:"";
   return `<div class="sticky a${ci%6} ${lc} tg${hidFromMe(c)?0:+c.tag||0}" data-id="${id}" data-own="${own?1:0}" style="--rot:${rotFor(c.id)}deg;background:${anonHide?tintFor(c.id):tintFor(c.author)}">
     ${tray?`<button class="colTag k${ci}" data-id="${id}" title="Lands in this column — click to change">🏷 ${esc(cols[ci]||"?")}</button>`:""}
     ${(c.hid&&!own)?`<div class="txt hidTxt" title="Hidden by its author">Hidden card, hidden card, hidden card</div>`:`<div class="txt">${c.hid?`<span class="hidBadge" title="Only you can read this until you reveal it">🙈 hidden</span>`:""}${esc(c.text)}</div>`}
     ${c.img&&!(c.hid&&!own)?`<img class="cimg" src="${esc(c.img)}" alt="">`:""}
-    ${own?`<span class="cardTools"><button class="hidBtn" data-id="${id}" title="${c.hid?"Reveal this card to everyone":"Hide this card from others (stays hidden when you drag it to the board)"}">${c.hid?"👁️":"🙈"}</button><button class="tagBtn" data-id="${id}" title="Colour tag: click to cycle (e.g. green = process, yellow = team)">🎨</button><button class="imgBtn" data-id="${id}" title="${c.img?"Remove the picture":"Add a picture"}">${c.img?"🗑️":"🖼️"}</button></span>`:""}
     <div class="meta">
       <span class="author">${anonHide?"":esc(c.authorName||"")}</span>
 
@@ -3182,7 +3186,7 @@ function cardHTML(c,tray){
       ${c.author===uid?`<button class="delBtn" data-id="${id}" title="Remove card">✕</button>`:""}
       ${tray?"":`${(S.cfg.maxCard||1)>1&&mine?`<button class="voteMinus" data-id="${id}" title="Take one of your votes back">−</button>`:""}<button class="voteBtn ${mine?"voted":""}" data-id="${id}" title="Vote (${myVoteCount()}/${MAX_VOTES} used${secretHidden()?"; votes are secret until revealed":""})">▲ ${n||""}</button>`}
     </div>
-    ${tray?"":`<div class="rxRow">${chips}<button class="rxAdd" data-id="${id}" title="Add reaction">😀+</button></div>`}
+    ${tray?tools:`<div class="rxRow">${chips}<button class="rxAdd" data-id="${id}" title="Add reaction">😀+</button>${tools}</div>`}
     ${tray?`<div class="doodleClip"><canvas class="doodleCard"></canvas></div>`:`<canvas class="doodleCard"></canvas>`}
   </div>`;
 }
