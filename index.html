@@ -255,7 +255,7 @@ body.dragActive,body.dragActive *{user-select:none!important;-webkit-user-select
 #liftTray::before{content:"";position:absolute;inset:5px;border:3px dashed var(--muted);border-radius:8px}
 #liftTray.hot::before{border:4px solid var(--ink)}
 #lift .pill{position:absolute;background:var(--ink);color:#fff;border-radius:999px;padding:4px 12px;white-space:nowrap}
-#liftTray .pill{left:16px;top:14px}
+#liftTray .pill,#lift.tip .pill{left:16px;top:14px}
 #liftList{position:absolute;left:0;right:0;background:#fffdf6;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);padding:9px 12px 0}
 #liftSay{font-size:15px;line-height:20px;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:360px){#liftSay{font-size:13px}#tray #trayLabel{font-size:9.5px;line-height:15px}}
@@ -2585,7 +2585,10 @@ function bindDrag(el,id){
   });
 }
 const colIdOf=colEl=>colEl?colEl.dataset.col:"";
-function clearDropMarks(){document.querySelectorAll(".dropHot,.groupHot").forEach(x=>x.classList.remove("dropHot","groupHot"));}
+function clearDropMarks(){document.querySelectorAll("#lift.tip").forEach(x=>x.remove());document.querySelectorAll(".dropHot,.groupHot").forEach(x=>x.classList.remove("dropHot","groupHot"));}
+const backWords=c=>c.author===uid?"Let go here: back to private":"Only its writer can take this card back";
+/* by mouse, only the words of the finger's view show over the private area */
+function showTip(top,txt){const b=document.createElement("div");b.id="lift";b.className="tip";b.style.top=top+"px";b.innerHTML=`<span class="pill">${txt}</span>`;document.body.appendChild(b);}
 function updateDropTarget(ev){
   const el=document.elementFromPoint(ev.clientX,ev.clientY);
   const prevKey=dragState.key;
@@ -2597,7 +2600,8 @@ function updateDropTarget(ev){
   if(overActs){keyed("act",()=>overActs.classList.add("dropHot"));dragState.drop={type:"action"};return;}
   const overTray=el.closest("#tray");
   if(overTray){
-    if(S.cards[dragState.id]&&S.cards[dragState.id].shared){keyed("tray",()=>overTray.classList.add("dropHot"));dragState.drop={type:"tray"};}
+    const c=S.cards[dragState.id];
+    if(c&&c.shared){keyed("tray",()=>{if(c.author===uid)overTray.classList.add("dropHot");showTip(overTray.getBoundingClientRect().top,backWords(c));});dragState.drop={type:"tray"};}
     else keyed("tray0",()=>{});
     return;
   }
@@ -2655,7 +2659,7 @@ function liftCard(){
   g.querySelector(".txt").style.fontSize=getComputedStyle(m.el.querySelector(".txt")).fontSize;
   m.offX=m.x-r.left;m.offY=Math.min(m.y-r.top,170);
   b.id="lift";b.className=m.list?"list":"bar";
-  b.innerHTML=`<div id="liftTray" style="top:${m.top}px"><span class="pill">${!c.shared?"Let go here: stays private":c.author===uid?"Let go here: back to private":"Let go here: back to its writer"}</span></div>`
+  b.innerHTML=`<div id="liftTray" style="top:${m.top}px"><span class="pill">${!c.shared?"Let go here: stays private":backWords(c)}</span></div>`
     +(m.list?listHTML(m.top):`<div class="liftStrip" style="top:${head}px">▲ rest here to scroll up</div><div class="liftStrip" style="top:${m.top-44}px">▼ rest here to scroll down</div><div id="liftBar" class="off"><span class="pill">Lands here</span></div><span class="pill off" id="liftMoves"></span>`);
   m.head=head;b.appendChild(g);m.on=true;document.body.appendChild(b);
   dragState=m;m.el.classList.add("dragging");document.body.classList.add("dragActive");
@@ -2696,7 +2700,7 @@ function aimCard(){
     const l=$("liftMoves"),on=!!drop&&drop.type==="action";l.classList.toggle("off",!on);
     if(on){const r=$("actionsPanel").getBoundingClientRect();l.textContent=moves;l.style.left=Math.max(8,Math.min(r.left+10,innerWidth-l.offsetWidth-8))+"px";l.style.top=Math.max(m.head+50,r.top+10)+"px";}
   }
-  $("liftTray").classList.toggle("hot",!!drop&&drop.type==="tray");
+  $("liftTray").classList.toggle("hot",!!drop&&drop.type==="tray"&&c.author===uid);
   const slip=m.list?!inTray||c.shared:!!strip,g=m.ghost;g.classList.toggle("slip",slip);
   g.style.transform=slip?`translate3d(${x<innerWidth/2?x+24:x-174}px,${y-19}px,0) rotate(3deg)`:`translate3d(${x-m.offX}px,${y-m.offY}px,0) rotate(3deg)`;
   if(strip!==m.strip){m.strip=strip;cancelAnimationFrame(m.raf);if(strip)restScroll(m,strip);}
@@ -2759,6 +2763,8 @@ function applyDrop(id,drop){
     renderBoard();renderTray();toast("Mirrored into The Moves 🎯");sfx("blip");});return;
   }
   if(drop.type==="tray"){
+    if(!c.shared)return;
+    if(c.author!==uid){if(notLocked())toast("Only its writer can take this card back.");return;}
     patch.shared=false;patch.group=null;
     if(patchCard(id,patch))sfx("plop");
     return;
