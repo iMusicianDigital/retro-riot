@@ -94,7 +94,8 @@ header .btn.small{padding:6px 11px}
 #iceQ{font-family:var(--hand);font-size:21px;font-weight:700;flex:1;min-width:200px;color:#fff}
 
 /* on the title line of the private pile: 27px is from the pile's top edge to the text box, long text grows upwards */
-#warn,#newBanner{display:none;position:absolute;left:14px;bottom:calc(100% - 27px);max-width:calc(100% - 28px);z-index:27;pointer-events:none;background:var(--yel);border:2px solid var(--ink);color:var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:2px 10px;font-size:12.5px;line-height:16px;font-weight:700;overflow-wrap:anywhere}
+#msgs{position:absolute;left:14px;bottom:calc(100% - 27px);max-width:calc(100% - 28px);z-index:27;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#newBanner,#held,#warn{display:none;background:var(--yel);border:2px solid var(--ink);color:var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:2px 10px;font-size:12.5px;line-height:16px;font-weight:700;overflow-wrap:anywhere}
 
 /* ---------- board ---------- */
 /* clip: a shaking board must not make the page wider, that moves everything pinned to it. Not on #app: html2canvas would then cut off the pile */
@@ -634,8 +635,11 @@ header>.btn.iconBig svg{width:24px;height:24px}
   <div id="tray">
     <div id="trayGrip" title="Drag to resize your pile"></div>
     <span id="trayLabel">🤫 Your private pile — write here, drag up to share</span>
-    <div id="newBanner" role="status">This board uses a newer version. Reload the page to see everything.</div>
-    <div id="warn" role="status"></div>
+    <div id="msgs">
+      <div id="newBanner" role="status">This board uses a newer version. Reload the page to see everything.</div>
+      <div id="held" role="status"></div>
+      <div id="warn" role="status"></div>
+    </div>
     <div id="trayRow">
       <div id="trayInWrap"><textarea id="trayInput" placeholder="Type your thought, press Enter ⏎ to add it…" maxlength="300"></textarea><button class="btn small" id="trayAddBtn" title="Same as pressing Enter">➕ Add card (Enter ⏎)</button></div>
       <div id="trayCards"></div>
@@ -1468,7 +1472,11 @@ function onMsg(m){
   }
 }
 let toastT=null;
-function toast(txt){const w=$("warn");w.textContent=txt;w.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>w.style.display="none",5000);}
+function toast(txt,ms=5000){const w=$("warn");w.textContent=txt;w.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>w.style.display="none",ms);}
+/* one message that stays, on its own line. A newer one replaces it, and only the name that set it takes it away */
+let heldBy="";
+function holdMsg(name,txt){heldBy=name;$("held").textContent=txt;$("held").style.display="block";}
+function dropMsg(name){if(heldBy===name){heldBy="";$("held").style.display="none";}}
 
 /* ---------------- custom templates ---------------- */
 function curTpl(){return {name:S.name,cols:S.cols.map(c=>c.name),descs:S.cols.map(c=>c.desc)};}
