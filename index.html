@@ -1618,7 +1618,7 @@ function patchCard(id,patch){if(!S.cards[id])return false;const ok=save("card_pa
 const cardFile=document.createElement("input");cardFile.type="file";cardFile.accept="image/*";cardFile.style.display="none";document.body.appendChild(cardFile);
 let cardFileFor=null;
 cardFile.onchange=async()=>{const f=cardFile.files[0];cardFile.value="";if(!f||!cardFileFor)return;try{if(patchCard(cardFileFor,{img:await shrinkImg(f)}))sfx("pop");}catch(e){toast("Couldn't use that picture.");}};
-/* by touch, "To board", the eye and the remove button count only when that finger started on the same button. Browsers move a tap to a button close by,
+/* by touch, "To board", the eye and the remove buttons count only when that finger started on the same button. Browsers move a tap to a button close by,
    so this looks at the real start point. A click without a touch (keys, screen reader) counts */
 let fingers={},lifted=0;
 const pressKey=el=>{const b=el&&el.closest(".toBoardBtn,.hidBtn,.delBtn");return b?b.className+" "+b.dataset.id:"";};
@@ -3158,7 +3158,7 @@ function renderBoard(){hideCarried();if(editLock||carrying()){editPending=true;h
     </div>`;
   }).join("");
   document.querySelectorAll(".voteBtn").forEach(b=>b.onclick=()=>toggleVote(b.dataset.id));
-  document.querySelectorAll(".delBtn").forEach(b=>b.onclick=e=>{if(!slipped(e))delCard(b.dataset.id);});
+  document.querySelectorAll("#board .delBtn").forEach(b=>b.onclick=e=>{if(!slipped(e))delCard(b.dataset.id);});
   document.querySelectorAll(".toAction").forEach(b=>b.onclick=()=>cardToAction(b.dataset.id,()=>toast("Turned into an action item ↓")));
   document.querySelectorAll(".rxAdd").forEach(b=>b.onclick=ev=>{ev.stopPropagation();openRxPop(b,b.dataset.id);});
   document.querySelectorAll(".rxChip").forEach(b=>b.onclick=()=>toggleReaction(b.dataset.id,b.dataset.e));
@@ -3214,7 +3214,7 @@ function renderActions(){if(editLock||carrying()){editPending=true;return;}
   document.querySelectorAll("#actionList input[type=checkbox]").forEach(cb=>cb.onchange=()=>toggleAction(cb.dataset.id,cb.checked));
   document.querySelectorAll(".actionItem .due").forEach(d=>d.onchange=()=>{const id=d.dataset.id;if(!save("action_due",{id,due:d.value}))renderActions();});
   document.querySelectorAll(".actionItem .ownerSel").forEach(sel=>sel.onchange=()=>{const id=sel.dataset.id;if(save("action_owner",{id,owner:sel.value}))sfx("blip");else renderActions();});
-  document.querySelectorAll(".adel").forEach(b=>b.onclick=()=>delAction(b.dataset.id));
+  document.querySelectorAll(".adel").forEach(b=>b.onclick=e=>{if(!slipped(e))delAction(b.dataset.id);});
 }
 function renderOrder(){
   const strip=$("orderStrip");
