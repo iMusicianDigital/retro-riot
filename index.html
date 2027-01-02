@@ -2763,7 +2763,7 @@ function applyDrop(id,drop){
     if(patchCard(id,patch))sfx("plop");
     return;
   }
-  patch.shared=true;
+  if(!c.shared){if(c.author!==uid)return;patch.shared=true;} /* a card on the board: only its place is sent */
   if(drop.type==="group"){
     const t=S.cards[drop.targetId];if(!t)return;
     patch.col=t.col;
